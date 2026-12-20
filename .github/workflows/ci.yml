@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      # Build the same Dockerfile that Codespaces uses, so CI and the
+      # dev container cannot drift apart.
+      - name: Build the dev container image
+        run: docker build -t pcm-dev .devcontainer
+
+      # colcon test always exits 0; colcon test-result fails the job
+      # if any gtest or linter failed.
+      - name: Build, test and lint inside the image
+        run: |
+          docker run --rm -v "$PWD":/ws -w /ws pcm-dev bash -c '
+            set -e
+            source /opt/ros/jazzy/setup.bash
+            colcon build --event-handlers console_direct+
+            colcon test --event-handlers console_direct+
+            colcon test-result --verbose
+          '
