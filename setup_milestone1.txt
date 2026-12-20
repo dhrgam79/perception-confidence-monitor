@@ -1,0 +1,297 @@
+#!/usr/bin/env bash
+# Milestone 1 of perception-confidence-monitor: writes the dev container,
+# both package skeletons, one gtest and the CI workflow.
+# Run once from the repository root:  bash setup_milestone1.sh
+set -euo pipefail
+
+if [ ! -d .git ]; then
+  echo "Run this from the repository root (the folder that holds .git)." >&2
+  exit 1
+fi
+
+mkdir -p .devcontainer .github/workflows docs \
+  src/confidence_monitor_msgs/msg \
+  src/confidence_monitor/test
+
+# ---------------------------------------------------------------------------
+cat > .devcontainer/Dockerfile <<'EOF'
+# Development and CI image for perception-confidence-monitor.
+# Codespaces builds it from devcontainer.json; CI builds the same file.
+FROM ros:jazzy-ros-base
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+# ros-jazzy-vision-msgs: input message type (Detection2DArray), used from milestone 6.
+# python3-pytest: tests for the Python tools, used from milestone 2.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       ros-jazzy-vision-msgs \
+       python3-pytest \
+    && rm -rf /var/lib/apt/lists/*
+
+# The image's built-in "ubuntu" user (uid 1000) is the Codespaces user.
+# Passwordless sudo, so packages can be tried before they go in this file.
+# The empty .sudo_as_admin_successful file stops Ubuntu's sudo hint in every new terminal.
+RUN echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
+    && chmod 0440 /etc/sudoers.d/ubuntu \
+    && echo "source /opt/ros/jazzy/setup.bash" >> /home/ubuntu/.bashrc \
+    && install -o ubuntu -g ubuntu -m 0644 /dev/null /home/ubuntu/.sudo_as_admin_successful
+EOF
+
+# ---------------------------------------------------------------------------
+cat > .devcontainer/devcontainer.json <<'EOF'
+{
+  "name": "perception-confidence-monitor (ROS 2 Jazzy)",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "remoteUser": "ubuntu",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-python.python"
+      ]
+    }
+  }
+}
+EOF
+
+# ---------------------------------------------------------------------------
+cat > .github/workflows/ci.yml <<'EOF'
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      # Build the same Dockerfile that Codespaces uses, so CI and the
+      # dev container cannot drift apart.
+      - name: Build the dev container image
+        run: docker build -t pcm-dev .devcontainer
+
+      # colcon test always exits 0; colcon test-result fails the job
+      # if any gtest or linter failed.
+      - name: Build, test and lint inside the image
+        run: |
+          docker run --rm -v "$PWD":/ws -w /ws pcm-dev bash -c '
+            set -e
+            source /opt/ros/jazzy/setup.bash
+            colcon build --event-handlers console_direct+
+            colcon test --event-handlers console_direct+
+            colcon test-result --verbose
+          '
+EOF
+
+# ---------------------------------------------------------------------------
+cat > .gitignore <<'EOF'
+# colcon output
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.pyc
+EOF
+
+# ---------------------------------------------------------------------------
+cat > src/confidence_monitor_msgs/msg/MonitorState.msg <<'EOF'
+# Runtime state of the perception confidence monitor (brief section 6.4).
+
+# state: NO_INPUT is 0, so a default-constructed message never reads as NOMINAL.
+uint8 NO_INPUT=0
+uint8 NOMINAL=1
+uint8 DEGRADED=2
+uint8 UNSAFE=3
+
+# cause: which signal put the monitor in its current state.
+uint8 CAUSE_NONE=0
+uint8 CAUSE_MEAN_KEPT_CONFIDENCE=1
+uint8 CAUSE_KEPT_DETECTIONS_PER_FRAME=2
+uint8 CAUSE_LOW_CONFIDENCE_SHARE=3
+
+# Stamp of the Detection2DArray that triggered this update.
+std_msgs/Header header
+
+uint8 state
+uint8 cause
+
+# Windowed signals (brief section 6.3).
+float64 mean_kept_confidence        # S1
+float64 kept_detections_per_frame   # S2
+float64 low_confidence_share        # S3
+
+uint32 window_size        # W, frames in the rolling window
+uint32 frames_in_state    # consecutive frames spent in the current state
+string reason             # short human-readable explanation, e.g. "warming up"
+EOF
+
+# ---------------------------------------------------------------------------
+cat > src/confidence_monitor_msgs/CMakeLists.txt <<'EOF'
+cmake_minimum_required(VERSION 3.8)
+project(confidence_monitor_msgs)
+
+find_package(ament_cmake REQUIRED)
+find_package(rosidl_default_generators REQUIRED)
+find_package(std_msgs REQUIRED)
+
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/MonitorState.msg"
+  DEPENDENCIES std_msgs
+)
+
+ament_export_dependencies(rosidl_default_runtime)
+
+if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  ament_lint_auto_find_test_dependencies()
+endif()
+
+ament_package()
+EOF
+
+# ---------------------------------------------------------------------------
+cat > src/confidence_monitor_msgs/package.xml <<'EOF'
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>confidence_monitor_msgs</name>
+  <version>0.1.0</version>
+  <description>Message definitions for the runtime perception confidence monitor.</description>
+  <maintainer email="dhrgam79@users.noreply.github.com">Dhrgam AL Kafaf</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+
+  <depend>std_msgs</depend>
+
+  <exec_depend>rosidl_default_runtime</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <member_of_group>rosidl_interface_packages</member_of_group>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+EOF
+
+# ---------------------------------------------------------------------------
+cat > src/confidence_monitor/CMakeLists.txt <<'EOF'
+cmake_minimum_required(VERSION 3.8)
+project(confidence_monitor)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(ament_cmake REQUIRED)
+find_package(confidence_monitor_msgs REQUIRED)
+
+if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  ament_lint_auto_find_test_dependencies()
+
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_skeleton test/test_skeleton.cpp)
+  # Warnings as errors on our own targets only, not on vendored gtest.
+  target_compile_options(test_skeleton PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  target_link_libraries(test_skeleton ${confidence_monitor_msgs_TARGETS})
+endif()
+
+ament_package()
+EOF
+
+# ---------------------------------------------------------------------------
+cat > src/confidence_monitor/package.xml <<'EOF'
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>confidence_monitor</name>
+  <version>0.1.0</version>
+  <description>Runtime confidence monitor for an object detector: a ROS-free C++ core library and thin ROS 2 nodes.</description>
+  <maintainer email="dhrgam79@users.noreply.github.com">Dhrgam AL Kafaf</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>confidence_monitor_msgs</depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
+EOF
+
+# ---------------------------------------------------------------------------
+cat > src/confidence_monitor/test/test_skeleton.cpp <<'EOF'
+// Copyright 2026 Dhrgam AL Kafaf
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <gtest/gtest.h>
+
+#include "confidence_monitor_msgs/msg/monitor_state.hpp"
+
+// Milestone 1 smoke test: the interfaces package is found, its generated C++
+// header compiles and links, and a default-constructed message reads NO_INPUT,
+// so a consumer never mistakes an unset message for NOMINAL.
+TEST(Skeleton, DefaultMonitorStateIsNoInput)
+{
+  const confidence_monitor_msgs::msg::MonitorState msg;
+  EXPECT_EQ(msg.state, confidence_monitor_msgs::msg::MonitorState::NO_INPUT);
+  EXPECT_EQ(msg.cause, confidence_monitor_msgs::msg::MonitorState::CAUSE_NONE);
+}
+EOF
+
+# ---------------------------------------------------------------------------
+cat > docs/DECISIONS.md <<'EOF'
+# Design decisions
+
+Numbered, newest last. Each entry: the decision and the reason.
+
+1. **ROS 2 Jazzy, custom MonitorState.msg, Apache-2.0** (2026-12-20). Settled in the
+   project brief, section 11 (D1, D2, D6).
+2. **CI builds `.devcontainer/Dockerfile` itself** rather than pulling a published image.
+   Codespaces and CI then run the same file, and no image registry is needed (the
+   brief rules out publishing images).
+3. **`NO_INPUT` is state value 0.** A default-constructed `MonitorState` reads as
+   `NO_INPUT`, which consumers treat as unsafe, never as `NOMINAL`.
+4. **Lint uses the ROS 2 defaults (`ament_lint_common`)**, including `uncrustify`
+   for C++ formatting, and no `clang-format` (2026-12-20). The two formatters disagree,
+   and the ROS 2 style is what ROS reviewers expect.
+5. **`ament_xmllint` stays on** (2026-12-20), although it downloads the package.xml
+   schema from ros.org. It is the one test step that needs network; test code and
+   test data never do.
+EOF
+
+echo "Milestone 1 files written. Next: git add, commit, push, then rebuild the container."
