@@ -7,6 +7,21 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(ament_cmake REQUIRED)
 find_package(confidence_monitor_msgs REQUIRED)
+find_package(ZLIB REQUIRED)
+
+set(PCM_WARNINGS -Wall -Wextra -Wpedantic -Werror)
+
+# Core library: plain C++, no ROS dependency (brief section 4). The ROS nodes
+# (milestone 6) and offline_runner (milestone 5) link against it.
+add_library(confidence_monitor_core
+  src/replay_reader.cpp
+  src/signals.cpp
+)
+target_include_directories(confidence_monitor_core PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_link_libraries(confidence_monitor_core PRIVATE ZLIB::ZLIB)
+target_compile_options(confidence_monitor_core PRIVATE ${PCM_WARNINGS})
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
@@ -15,8 +30,22 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_skeleton test/test_skeleton.cpp)
   # Warnings as errors on our own targets only, not on vendored gtest.
-  target_compile_options(test_skeleton PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  target_compile_options(test_skeleton PRIVATE ${PCM_WARNINGS})
   target_link_libraries(test_skeleton ${confidence_monitor_msgs_TARGETS})
+
+  foreach(name test_rolling_window test_signals test_replay_reader test_replay_data)
+    ament_add_gtest(${name} test/${name}.cpp)
+    target_compile_options(${name} PRIVATE ${PCM_WARNINGS})
+    target_link_libraries(${name} confidence_monitor_core)
+  endforeach()
+  # The reader tests write their own gzip fixtures.
+  target_link_libraries(test_replay_reader ZLIB::ZLIB)
+
+  # Committed replay files from milestone 2 (data/replay/ at the repo root).
+  get_filename_component(PCM_REPLAY_DATA_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../data/replay" ABSOLUTE)
+  target_compile_definitions(test_replay_data PRIVATE
+    PCM_REPLAY_DATA_DIR="${PCM_REPLAY_DATA_DIR}")
 endif()
 
 ament_package()
