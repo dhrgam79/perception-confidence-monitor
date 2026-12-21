@@ -1,0 +1,13 @@
+# Ruff settings for the Python tools (brief section 5: same conventions as detector-reliability).
+# Kept in ruff.toml, not pyproject.toml, so colcon does not mistake the repo root for a package.
+line-length = 100
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "D", "N", "SIM"]
+
+[lint.pydocstyle]
+convention = "google"
+
+[lint.per-file-ignores]
+"tools/tests/*" = ["D"]

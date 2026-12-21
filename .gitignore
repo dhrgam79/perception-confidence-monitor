@@ -6,3 +6,11 @@ log/
 # Python
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# Never commit detector-reliability's cache, weights or images (brief section 9)
+*.pt
+*.pth
+*.jpg
+*.png
+!results/figures/*.png

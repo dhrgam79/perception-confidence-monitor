@@ -30,4 +30,26 @@ jobs:
             colcon build --event-handlers console_direct+
             colcon test --event-handlers console_direct+
             colcon test-result --verbose
+            # Python tools (milestone 2 on): stdlib-only tests run here; the tests
+            # that need detrel and PyTorch skip themselves in this image.
+            PYTHONDONTWRITEBYTECODE=1 python3 -m pytest -q -rs -p no:cacheprovider tools/tests
           '
+
+  # Ruff is not in the ROS image and does not need ROS, so it runs on the
+  # runner's own Python. The version is pinned so results do not drift.
+  python-lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Ruff lint and format check
+        run: |
+          pip install ruff==0.17.8
+          ruff check tools
+          ruff format --check tools
