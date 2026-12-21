@@ -1,0 +1,248 @@
+{
+ "version": 1,
+ "source": {
+  "repo": "https://github.com/dhrgam79/detector-reliability",
+  "tag": "v1.0",
+  "commit": "8ceb306dd370b321e1e690ebfb76c472b6c7091f"
+ },
+ "export_date": "2026-12-21",
+ "driving_class_ids": [
+  1,
+  2,
+  3,
+  4,
+  6,
+  8,
+  10,
+  13
+ ],
+ "matching": {
+  "protocol": "COCO greedy, crowd regions ignored",
+  "iou_threshold": 0.5
+ },
+ "annotations_sha256": "e8c7f7908f1d7278341fae127d0da654f102f11bd7b21d8aeefa635b8c810b6f",
+ "columns": {
+  "detections": [
+   "frame_index",
+   "image_id",
+   "class_id",
+   "score",
+   "x_min",
+   "y_min",
+   "x_max",
+   "y_max",
+   "tp",
+   "ignored"
+  ],
+  "frames": [
+   "frame_index",
+   "image_id",
+   "n_gt_driving",
+   "n_det"
+  ]
+ },
+ "conditions": [
+  "calibration/clean",
+  "evaluation/clean",
+  "evaluation/gaussian_noise_1",
+  "evaluation/gaussian_noise_2",
+  "evaluation/gaussian_noise_3",
+  "evaluation/gaussian_noise_4",
+  "evaluation/gaussian_noise_5",
+  "evaluation/fog_1",
+  "evaluation/fog_2",
+  "evaluation/fog_3",
+  "evaluation/fog_4",
+  "evaluation/fog_5"
+ ],
+ "checks": {
+  "source_checkout": "v1.0 at 8ceb306dd370b321e1e690ebfb76c472b6c7091f",
+  "annotations_sha256": "matches results/split.json",
+  "meta": {
+   "calibration/clean.pt": "matches detector-reliability v1.0",
+   "evaluation/clean.pt": "matches detector-reliability v1.0",
+   "evaluation/gaussian_noise_1.pt": "matches detector-reliability v1.0",
+   "evaluation/gaussian_noise_2.pt": "matches detector-reliability v1.0",
+   "evaluation/gaussian_noise_3.pt": "matches detector-reliability v1.0",
+   "evaluation/gaussian_noise_4.pt": "matches detector-reliability v1.0",
+   "evaluation/gaussian_noise_5.pt": "matches detector-reliability v1.0",
+   "evaluation/fog_1.pt": "matches detector-reliability v1.0",
+   "evaluation/fog_2.pt": "matches detector-reliability v1.0",
+   "evaluation/fog_3.pt": "matches detector-reliability v1.0",
+   "evaluation/fog_4.pt": "matches detector-reliability v1.0",
+   "evaluation/fog_5.pt": "matches detector-reliability v1.0"
+  },
+  "counts": {
+   "evaluation/clean.pt driving n_det_t0.05": {
+    "exported": 10605,
+    "summary_csv": 10605
+   },
+   "evaluation/clean.pt driving n_gt": {
+    "exported": 3791,
+    "summary_csv": 3791
+   },
+   "evaluation/gaussian_noise_1.pt driving n_det_t0.05": {
+    "exported": 10862,
+    "summary_csv": 10862
+   },
+   "evaluation/gaussian_noise_2.pt driving n_det_t0.05": {
+    "exported": 11888,
+    "summary_csv": 11888
+   },
+   "evaluation/gaussian_noise_3.pt driving n_det_t0.05": {
+    "exported": 13157,
+    "summary_csv": 13157
+   },
+   "evaluation/gaussian_noise_4.pt driving n_det_t0.05": {
+    "exported": 13664,
+    "summary_csv": 13664
+   },
+   "evaluation/gaussian_noise_5.pt driving n_det_t0.05": {
+    "exported": 11820,
+    "summary_csv": 11820
+   },
+   "evaluation/fog_1.pt driving n_det_t0.05": {
+    "exported": 9818,
+    "summary_csv": 9818
+   },
+   "evaluation/fog_2.pt driving n_det_t0.05": {
+    "exported": 9648,
+    "summary_csv": 9648
+   },
+   "evaluation/fog_3.pt driving n_det_t0.05": {
+    "exported": 9452,
+    "summary_csv": 9452
+   },
+   "evaluation/fog_4.pt driving n_det_t0.05": {
+    "exported": 9440,
+    "summary_csv": 9440
+   },
+   "evaluation/fog_5.pt driving n_det_t0.05": {
+    "exported": 9198,
+    "summary_csv": 9198
+   }
+  }
+ },
+ "files": {
+  "calibration/clean.csv.gz": {
+   "rows": 3503,
+   "sha256": "1977c0eaea58b5233c73975070779c2e16425fa673252bf17c24f55bda8b876c",
+   "source_sha256": "2182a6ebc8219a685d18975b0bba52934df6a6a4d03f2fa7c6cb8a572cd319dd"
+  },
+  "calibration/clean_frames.csv.gz": {
+   "rows": 250,
+   "sha256": "06ca8fedd58db8c5ead1de53a4134d5f82ae04b6f59df003e7e019da038a39f6",
+   "source_sha256": "2182a6ebc8219a685d18975b0bba52934df6a6a4d03f2fa7c6cb8a572cd319dd"
+  },
+  "evaluation/clean.csv.gz": {
+   "rows": 12474,
+   "sha256": "f06f7e81e2959e8e364597ebd531a544ff9ab346949880633221a314b4c72f01",
+   "source_sha256": "68926dffe40cab3773bd74679597c594747d65e6c9af7ac0086095dccd7e85cc"
+  },
+  "evaluation/clean_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "1abc5dfb647647f77fe03a89eb3dc5715dd5fc1f999c48b515aeef14fabd6dec",
+   "source_sha256": "68926dffe40cab3773bd74679597c594747d65e6c9af7ac0086095dccd7e85cc"
+  },
+  "evaluation/fog_1.csv.gz": {
+   "rows": 11763,
+   "sha256": "9ccabfc0dd1cf8d4fa800ffd7b7eed35bae0ad1124b81919ee8628aa0890550e",
+   "source_sha256": "fa32f783a623ed1a66dc14191dcc72cdf86aa106fac7cc5087f8708dd12e94b0"
+  },
+  "evaluation/fog_1_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "3baf9fabac2dff6a6a88a28c42f155d221e6823b558acc0bbe055a2607598ad7",
+   "source_sha256": "fa32f783a623ed1a66dc14191dcc72cdf86aa106fac7cc5087f8708dd12e94b0"
+  },
+  "evaluation/fog_2.csv.gz": {
+   "rows": 11629,
+   "sha256": "60a0ed0694ca9f774a4c7245e0dadb44f080e5f89ad5d7b6a224c3d6e9c5700d",
+   "source_sha256": "2a618a7fef72f9f86e7c77d4c1ba5b01c56a3828c63e26516d6bca148f3745eb"
+  },
+  "evaluation/fog_2_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "81fc19d2ff1bccafeab17503f309dc318a81093e55e39e9e0fd9ef16f737f64e",
+   "source_sha256": "2a618a7fef72f9f86e7c77d4c1ba5b01c56a3828c63e26516d6bca148f3745eb"
+  },
+  "evaluation/fog_3.csv.gz": {
+   "rows": 11474,
+   "sha256": "962491664b475f463e170b3f37385ba62ba278d670d375b2e92232231aa6e6c1",
+   "source_sha256": "2de55d3ceed242a9c9ac04081024146337dbb55a86fb1aa572a7063068ba6ead"
+  },
+  "evaluation/fog_3_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "db73dc0018dedd3b6330cf517ab00a05af9727ed28efa8fdcff419bf6848bee5",
+   "source_sha256": "2de55d3ceed242a9c9ac04081024146337dbb55a86fb1aa572a7063068ba6ead"
+  },
+  "evaluation/fog_4.csv.gz": {
+   "rows": 11468,
+   "sha256": "794d37ae5ef65df2014b6cd565e345a439e51f3faf0c1c5486289410e503faac",
+   "source_sha256": "b166fa66be115551c57090305a8bf97b608660b21baf0fe0fbcbab4cd7538408"
+  },
+  "evaluation/fog_4_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "59521f4008e8c457f7a3ecfb04d4b4c6a291409cccbc9efe1e39b6284d5e4b9a",
+   "source_sha256": "b166fa66be115551c57090305a8bf97b608660b21baf0fe0fbcbab4cd7538408"
+  },
+  "evaluation/fog_5.csv.gz": {
+   "rows": 11263,
+   "sha256": "22c6c5cbf7d9dd2e864a19bf5fb9b7debccdd1658becbccee5f6bfa97408e254",
+   "source_sha256": "58a0c6d53b98450c14014a4935e26d50d39016cb6583e5086f603730fdfc3a34"
+  },
+  "evaluation/fog_5_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "f00d4e2fa5c97374468a5a64aee9d53ec8d80f75bd6274607d268b1c61c7db58",
+   "source_sha256": "58a0c6d53b98450c14014a4935e26d50d39016cb6583e5086f603730fdfc3a34"
+  },
+  "evaluation/gaussian_noise_1.csv.gz": {
+   "rows": 12823,
+   "sha256": "eb3398c05f57f40bd81d027c5bc0ebf5d61de76453689d13cf7197918c27d710",
+   "source_sha256": "931870f88f5f779a4e45a38ef91fa973549bb185f236777c0b6e9d35da3b822d"
+  },
+  "evaluation/gaussian_noise_1_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "2e53385114b1bd1eb65a1fa9b796989fbb352087f8abfc64e761f873ddc9a7f3",
+   "source_sha256": "931870f88f5f779a4e45a38ef91fa973549bb185f236777c0b6e9d35da3b822d"
+  },
+  "evaluation/gaussian_noise_2.csv.gz": {
+   "rows": 13847,
+   "sha256": "a473231e64cf73c1d0e755cd822993acf32fdedffca0eebfb05c652581ae064a",
+   "source_sha256": "bd7c8225a56029a3b108dcc950b6605e2ea092fd8d3ed763f0aa89cf44d1dd96"
+  },
+  "evaluation/gaussian_noise_2_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "5f96a8ed7dd4ca1f81be858f253a7f8a890b90fef87a2b9a6ba60f885483d28e",
+   "source_sha256": "bd7c8225a56029a3b108dcc950b6605e2ea092fd8d3ed763f0aa89cf44d1dd96"
+  },
+  "evaluation/gaussian_noise_3.csv.gz": {
+   "rows": 15140,
+   "sha256": "05e000cc260e23c6458d336a978095a83ed0f10107aee9d0e3dcdcf3afa3eb3e",
+   "source_sha256": "2cb6664f66f328216d9b0f3375d1488f90f5a75980a034747c326496161e3d2d"
+  },
+  "evaluation/gaussian_noise_3_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "9b46bf7fb08d9666aebbee13bc78e04734d05ac31779528a0e6c8134d76443da",
+   "source_sha256": "2cb6664f66f328216d9b0f3375d1488f90f5a75980a034747c326496161e3d2d"
+  },
+  "evaluation/gaussian_noise_4.csv.gz": {
+   "rows": 15291,
+   "sha256": "780f2a1027156b5d50e89a50efda225601732538481ef242926bca961d9a9563",
+   "source_sha256": "b8399530a236f005b9de2fadd3adfb8b57a6c4f8c22186b8d3cd64967405c05d"
+  },
+  "evaluation/gaussian_noise_4_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "57a9cb7990962741cbf0bcc8c4b53a7507bc60cf467f1c52e372afda9c2a9c51",
+   "source_sha256": "b8399530a236f005b9de2fadd3adfb8b57a6c4f8c22186b8d3cd64967405c05d"
+  },
+  "evaluation/gaussian_noise_5.csv.gz": {
+   "rows": 12878,
+   "sha256": "2121b2d557854c807fcd6a12cda5854730f24afccd5428b5f61464678e6da538",
+   "source_sha256": "b5639a99d6b84a0f67bf0a9d04787b8445f13fcc25d0b68364c5ce78fd296d51"
+  },
+  "evaluation/gaussian_noise_5_frames.csv.gz": {
+   "rows": 750,
+   "sha256": "330dd8b5dddcbd82f7d78494633cdfd219098af92a872e0908d03e3d4bdacbc1",
+   "source_sha256": "b5639a99d6b84a0f67bf0a9d04787b8445f13fcc25d0b68364c5ce78fd296d51"
+  }
+ }
+}

@@ -19,9 +19,8 @@ Numbered, newest last. Each entry: the decision and the reason.
    only `tp`). detector-reliability marks a detection that matches a COCO crowd region as
    *ignored*: neither TP nor FP. With `tp` alone, those detections would read as false
    positives and windowed precision would not match detector-reliability's numbers
-   (the clean evaluation cache has 12,474 driving detections at score >= 0.05, and
-   detector-reliability counts 10,605 after removing ignored ones, so about 1,869 are
-   ignored; the export run reports the exact number). The monitor never reads `tp` or `ignored`; both are for
+   (in the clean evaluation export, 1,869 of 12,474 driving detections are ignored;
+   detector-reliability's count of 10,605 excludes them). The monitor never reads `tp` or `ignored`; both are for
    offline evaluation only. Ignored detections stay in the replay because a live
    detector would publish them.
 7. **Only driving-class detections are exported** (§11 D5). Frame rows are written for
