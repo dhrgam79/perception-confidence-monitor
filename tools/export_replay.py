@@ -21,8 +21,9 @@ exported CSVs and the manifest go into this repo.
 
 Checks, all before anything is written (any failure stops the export):
 
-1. The detector-reliability checkout is exactly tag ``v1.0`` and is the code ``detrel``
-   is imported from.
+1. Every input file exists (all missing paths are listed at once), and the
+   detector-reliability checkout is exactly tag ``v1.0`` and is the code ``detrel`` is
+   imported from.
 2. The COCO annotation file has the SHA-256 recorded in detector-reliability's split.
 3. Each cache file's ``meta`` equals what detector-reliability v1.0 itself requires for a
    cache hit (``detrel.model.cache_metadata`` from ``configs/default.yaml``), and its images
@@ -355,6 +356,32 @@ def write_outputs(
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
 
 
+def check_inputs(
+    detrel_repo: Path, cache_dir: Path, annotations: Path, selections: Sequence[tuple[str, str]]
+) -> None:
+    """Check that every input path exists before any slow step, and list all that do not.
+
+    Raises:
+        ExportError: Naming each missing path, so a wrong folder is fixed in one go.
+    """
+    missing = [
+        str(p)
+        for p in (
+            detrel_repo / "configs" / "default.yaml",
+            detrel_repo / "results" / "split.json",
+            detrel_repo / "results" / "summary.csv",
+            annotations,
+            *(cache_dir / split / f"{condition}.pt" for split, condition in selections),
+        )
+        if not p.is_file()
+    ]
+    if missing:
+        raise ExportError(
+            f"{len(missing)} input file(s) not found; check the --detrel-repo, --cache-dir "
+            "and --annotations paths:\n  " + "\n  ".join(missing)
+        )
+
+
 # --------------------------------------------------------------- detrel adapter
 
 
@@ -428,11 +455,14 @@ def match_condition(
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
     """Run every check, then write the export. Returns the manifest."""
+    repo = args.detrel_repo.resolve()
+    selections = [parse_selection(c) for c in args.conditions]
+    check_inputs(repo, args.cache_dir, args.annotations, selections)
+
     from detrel.config import load_config
     from detrel.data import ground_truth, load_annotations
     from detrel.model import cache_metadata
 
-    repo = args.detrel_repo.resolve()
     commit = check_source_checkout(repo)
     cfg = load_config(repo / "configs" / "default.yaml")
     split_ids = json.loads((repo / "results" / "split.json").read_text(encoding="utf-8"))
@@ -459,7 +489,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         "meta": {},
         "counts": {},
     }
-    for split, condition in (parse_selection(c) for c in args.conditions):
+    for split, condition in selections:
         pt_path = args.cache_dir / split / f"{condition}.pt"
         source = f"{split}/{condition}.pt"
         corruption, severity = parse_condition(condition)

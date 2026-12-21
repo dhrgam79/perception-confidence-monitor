@@ -147,6 +147,49 @@ def test_read_summary_count_rejects_duplicate_rows(tmp_path):
         er.read_summary_count(p, "clean", 0, "driving", "n_gt")
 
 
+def test_check_inputs_lists_every_missing_file(tmp_path):
+    repo = tmp_path / "detector-reliability"
+    for rel in ("configs/default.yaml", "results/split.json", "results/summary.csv"):
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text("x")
+    cache = tmp_path / "cache"
+    (cache / "evaluation").mkdir(parents=True)
+    (cache / "evaluation" / "clean.pt").write_bytes(b"x")
+    ann = tmp_path / "instances_val2017.json"
+    selections = [("evaluation", "clean"), ("evaluation", "fog_1"), ("calibration", "clean")]
+    with pytest.raises(er.ExportError) as e:
+        er.check_inputs(repo, cache, ann, selections)
+    msg = str(e.value)
+    assert msg.startswith("3 input file(s) not found")
+    assert str(ann) in msg
+    assert str(cache / "evaluation" / "fog_1.pt") in msg
+    assert str(cache / "calibration" / "clean.pt") in msg
+    assert str(cache / "evaluation" / "clean.pt") not in msg
+    ann.write_text("{}")
+    (cache / "evaluation" / "fog_1.pt").write_bytes(b"x")
+    (cache / "calibration").mkdir()
+    (cache / "calibration" / "clean.pt").write_bytes(b"x")
+    er.check_inputs(repo, cache, ann, selections)
+
+
+def test_main_reports_missing_annotations_without_traceback(tmp_path, capsys):
+    args = [
+        "--detrel-repo",
+        str(tmp_path / "nope"),
+        "--cache-dir",
+        str(tmp_path / "cache"),
+        "--annotations",
+        str(tmp_path / "instances_val2017.json"),
+        "--out-dir",
+        str(tmp_path / "out"),
+    ]
+    assert er.main(args) == 1
+    err = capsys.readouterr().err
+    assert "export stopped, nothing written" in err
+    assert "instances_val2017.json" in err
+    assert not (tmp_path / "out").exists()
+
+
 # ---------------------------------------------------------------------- tables
 
 
