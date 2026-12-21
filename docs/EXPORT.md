@@ -21,18 +21,30 @@ check fails (see the script's docstring and `docs/DECISIONS.md` entry 9).
 
 ## Run in Colab
 
-A CPU runtime is enough; no GPU is used.
+In a new notebook with a CPU runtime (no GPU is used), run these cells top to bottom.
 
-1. Mount Drive. Pick the Google account that ran the detector-reliability Colab, and
-   allow every permission on the consent page.
+**1. Mount Drive.** In the popup, pick the Google account that ran the detector-reliability Colab, and tick every permission box.
 
 ```python
 from google.colab import drive
 drive.mount("/content/drive")
 ```
 
-2. Find the cache folder, so no Drive path has to be typed by hand. It stops with a
-   message if the mounted Drive has no cache, or more than one.
+**2. Get the code.** detector-reliability at tag v1.0 (with its dependencies), and this repository.
+
+```bash
+!git clone -q --depth 1 --branch v1.0 https://github.com/dhrgam79/detector-reliability
+!pip install -q -e detector-reliability
+!git clone -q --depth 1 https://github.com/dhrgam79/perception-confidence-monitor
+```
+
+**3. Download the COCO annotations** from the official site (about 250 MB; only the val2017 file is kept).
+
+```bash
+!mkdir -p /content/coco && cd /content/coco && wget -q http://images.cocodataset.org/annotations/annotations_trainval2017.zip && unzip -q -o annotations_trainval2017.zip annotations/instances_val2017.json && rm annotations_trainval2017.zip && ls -l annotations
+```
+
+**4. Find the cache folder in Drive.** It stops with a message if there is none or more than one.
 
 ```python
 import pathlib, subprocess
@@ -40,37 +52,34 @@ hits = subprocess.run(
     ["find", "/content/drive/MyDrive", "-path", "*/cache/evaluation/clean.pt"],
     capture_output=True, text=True,
 ).stdout.splitlines()
-print("\n".join(hits) or "no cache/evaluation/clean.pt in this Drive")
+print("\n".join(hits) or "No cache/evaluation/clean.pt in this Drive.")
 assert len(hits) == 1, (
-    "Expected exactly one cache folder. If none: this is not the Google account that ran "
-    "detector-reliability; run drive.flush_and_unmount() and mount again with that account."
+    "Expected exactly one cache folder. If none, this Drive is not the account that ran "
+    "detector-reliability: run drive.flush_and_unmount(), then cell 1 again with that account."
 )
 CACHE = str(pathlib.Path(hits[0]).parents[1])
 OUT = str(pathlib.Path(CACHE).parent / "replay_export")
-print("cache:", CACHE)
+print("cache: ", CACHE)
 print("output:", OUT)
 ```
 
-3. Get the code and the COCO annotations (about 250 MB download, one file extracted).
-
-```bash
-!git clone --depth 1 --branch v1.0 https://github.com/dhrgam79/detector-reliability
-!pip install -q -e detector-reliability
-!git clone --depth 1 https://github.com/dhrgam79/perception-confidence-monitor
-!mkdir -p /content/coco && cd /content/coco && wget -q http://images.cocodataset.org/annotations/annotations_trainval2017.zip && unzip -q -o annotations_trainval2017.zip annotations/instances_val2017.json && ls -l annotations
-```
-
-4. Run the export.
+**5. Run the export.** One line per condition; it writes nothing if any check fails.
 
 ```bash
 !python perception-confidence-monitor/tools/export_replay.py --detrel-repo detector-reliability --cache-dir "{CACHE}" --annotations /content/coco/annotations/instances_val2017.json --out-dir "{OUT}"
 ```
 
-It prints one line per condition and ends with `wrote 24 files ... and manifest.json`.
-The 24 CSVs plus the manifest are about 4 MB and land in a `replay_export` folder next to
-the cache in Drive. Copy them into `data/replay/` in this repository.
+**6. Check the result.** Expect 24 files and the two clean counts 10605 and 3791.
 
-If an input path is wrong, the script lists every missing file at once and writes nothing.
+```python
+import json
+m = json.loads((pathlib.Path(OUT) / "manifest.json").read_text())
+print(len(m["files"]), "files written to", OUT)
+for name, c in m["checks"]["counts"].items():
+    print(f"{name}: exported {c['exported']}, summary.csv {c['summary_csv']}")
+```
+
+The 24 CSVs plus `manifest.json` (about 4 MB) land in a `replay_export` folder next to the cache in Drive. Copy them into `data/replay/` in this repository.
 
 Optional: run the export's tests, including the end-to-end ones that need `detrel`:
 
