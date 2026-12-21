@@ -44,3 +44,37 @@ Numbered, newest last. Each entry: the decision and the reason.
 11. **Ruff runs as its own CI job on the runner's Python, pinned to 0.17.8**, because it
     needs neither ROS nor the image. Its settings live in `ruff.toml`, not
     `pyproject.toml`, so colcon never mistakes the repository root for a package.
+12. **The monitor's input type cannot hold ground truth** (milestone 3). `Frame` is what a
+    detector publishes (image id, class, score, box). The replay reader returns
+    `ReplayFrame`, which wraps a `Frame` and keeps `tp`, `ignored` and `n_gt_driving`
+    beside it. The monitor only ever receives the `Frame`, so evaluation labels cannot
+    leak into it by accident; the offline evaluation (milestone 8) reads the rest.
+13. **The reader reads the committed `.csv.gz` files directly with zlib** and rejects
+    any malformed row instead of skipping it (milestone 3). zlib is already in the ROS
+    image (`zlib` rosdep key), so no data is decompressed by hand or duplicated.
+    Checks: exact headers, contiguous `frame_index`, unique image ids, detections grouped
+    by frame in order with matching image ids, scores in [0, 1], finite boxes with
+    max >= min, `tp` and `ignored` in {0, 1} and never both 1, and `n_det` equal to the
+    rows read. Numbers are parsed with `std::from_chars`, which ignores the locale and
+    rejects trailing characters. A test reads all 24 committed files and checks row
+    counts against `manifest.json` and non-ignored counts against detector-reliability's
+    `summary.csv`.
+14. **Signal definitions, where brief section 6.3 left room** (milestone 3):
+    - All thresholds apply to the *calibrated* score. `min_score` (default 0.05, the
+      detector's own threshold) drops a detection from every count; `keep_threshold`
+      (tau) decides "kept". Both bounds are inclusive.
+    - S1 is the mean over all kept detections in the window, not the mean of per-frame
+      means: a per-frame mean is undefined for frames with nothing kept.
+    - S2 divides by the frames currently in the window. Before the window is full this
+      is fewer than W; the state machine (milestone 4) reports `NO_INPUT` until then.
+    - A ratio with a zero denominator (S1 with nothing kept, S3 with nothing scored) is
+      empty (`std::optional`), not 0 or NaN, so the state machine has to decide what it
+      means explicitly.
+    - `SignalParams` has no defaults in code; values come from config (milestone 6) or
+      tests, as the brief's "no hard-coded parameters" rule asks.
+15. **Window sums are recomputed over the whole window every frame**, not kept as
+    running totals (milestone 3). W is 30, so the cost is trivial, and adding and
+    subtracting doubles over a long run would drift and break byte-identical output.
+16. **The core counts every detection it is given.** The replay files hold the 8 driving
+    classes only. A live detector publishes all classes, so the class filter belongs in
+    the ROS adapter (milestone 6) as a parameter; to be settled there.
