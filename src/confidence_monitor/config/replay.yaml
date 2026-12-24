@@ -1,0 +1,10 @@
+# replay_node parameters (milestone 6). The launch file adds scenario_file
+# and replay_dir, which depend on the chosen scenario and on where the
+# package is installed. The frame rate comes from the scenario file.
+replay_node:
+  ros__parameters:
+    output_topic: /detections   # vision_msgs/Detection2DArray
+    frame_id: camera            # header.frame_id of every published message
+    # Hold the first frame until something subscribes, so the start of the
+    # scenario is not lost while the monitor is still being discovered.
+    wait_for_subscriber: true

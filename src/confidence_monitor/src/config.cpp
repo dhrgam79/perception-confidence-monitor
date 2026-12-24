@@ -18,6 +18,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <set>
@@ -194,9 +195,12 @@ MonitorParams load_monitor_params(
 {
   const Node root = load_file(params_path);
   const Node p = root.child(node_name).child("ros__parameters");
-  p.only_keys({
-      "window_frames", "temperature", "keep_threshold", "min_score",
-      "k_up", "k_down", "stale_timeout_ms"});
+  std::set<std::string> keys = {
+    "window_frames", "temperature", "keep_threshold", "min_score",
+    "k_up", "k_down", "stale_timeout_ms"};
+  // Node-only keys are allowed here but read by monitor_node alone.
+  keys.insert(std::begin(kMonitorNodeOnlyKeys), std::end(kMonitorNodeOnlyKeys));
+  p.only_keys(keys);
 
   // Upper limit on stale_timeout_ms so the conversion to nanoseconds
   // cannot overflow.

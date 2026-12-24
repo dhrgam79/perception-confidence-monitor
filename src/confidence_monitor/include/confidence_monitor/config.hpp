@@ -39,6 +39,13 @@ public:
 /// offline runner and the node cannot run with different values.
 inline constexpr const char * kMonitorNodeName = "monitor_node";
 
+/// Keys of monitor_node's parameter block that only the ROS node reads
+/// (milestone 6): topics, the class filter and the heartbeat period.
+/// load_monitor_params accepts them, so offline_runner and the node can share
+/// one file (DECISIONS 26), but does not read or check them; monitor_node does.
+inline constexpr const char * kMonitorNodeOnlyKeys[] = {
+  "input_topic", "output_topic", "class_filter", "tick_period_ms"};
+
 /// Reads a thresholds file (config/baseline*.yaml): a `thresholds` map with
 /// one entry per signal, each with a `degraded` and an `unsafe` band whose
 /// `low` and `high` are optional. A top-level `source` map is allowed for
