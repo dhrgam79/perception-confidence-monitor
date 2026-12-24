@@ -135,3 +135,53 @@ Numbered, newest last. Each entry: the decision and the reason.
     and 250 images give only about 8 non-overlapping windows. Milestone 7 has to choose
     thresholds that hold on evaluation clean without looking at it; options to discuss
     there: wider bands than the observed range, or a larger calibration split.
+25. **`offline_runner` writes one CSV row per frame with the monitor's view only**
+    (milestone 5). Columns: `step, time_ns, segment, condition, severity, frame_index,
+    image_id, n_det`, the three signals, `state, cause, frames_in_state, reason`. No TP
+    flags or ground-truth counts: `ScenarioFrame` holds a `Frame`, not a `ReplayFrame`
+    (DECISIONS 12), and the offline evaluation (milestone 8) joins the replay labels on
+    `condition` and `frame_index`. Doubles are written with `std::to_chars` in shortest
+    round-trip form, integers through a stream set to the classic locale, and an empty
+    S1 or S3 as an empty field. Text fields are quoted only when needed (RFC 4180; the
+    "holding" reason has a comma). `state` and `cause` use the names from
+    `state_machine.cpp`. The whole CSV is built in memory before the file is written, so
+    a failed run never leaves half a file.
+26. **One parameter file for the offline runner and the ROS node** (milestone 5).
+    `config/monitor.yaml` is a ROS 2 parameter file (`monitor_node: ros__parameters:`).
+    The milestone 6 node will read it as its parameters, and `offline_runner` reads the
+    same block with yaml-cpp, so the two cannot run with different values. Unknown keys
+    are errors in every config file, so a typo fails loudly instead of leaving a value
+    unset; milestone 6 adds the node-only keys (topics, class filter) to the list.
+    Integers are read as signed 64-bit and range-checked, so `k_up: -1` is rejected
+    rather than wrapping. The loader lives in its own library, `confidence_monitor_config`,
+    so the core still needs only the standard library and zlib. yaml-cpp is already in
+    the `ros:jazzy-ros-base` image (rosdep key `yaml-cpp`), so the Dockerfile is
+    unchanged.
+27. **Scenario segments continue from the scenario's position** (milestone 5, brief
+    section 6.7). A segment does not restart its condition at frame 0: step k always
+    takes frame k of its condition. Every condition keeps the split's image order, so
+    `clean x200 -> gaussian_noise_1 x100` shows image 200 next, now with noise, as a
+    camera would, and the 700-frame ramps use the first 700 evaluation images once
+    each. Restarting each segment at frame 0 would show the same 100 images under every
+    severity, and a window across a boundary would hold the same image twice. Past a
+    condition's end the position wraps to frame 0; no committed scenario is that long.
+    The frame rate is part of the scenario (`rate_hz`, default 10 Hz), and frame k gets
+    the time k / rate_hz.
+28. **A frame period longer than `stale_timeout` is an error** (milestone 5). Every
+    frame would count as stale, the window would be cleared each time, and the run
+    would report NO_INPUT throughout. `offline_runner` refuses to run instead of
+    writing a file of NO_INPUT rows.
+29. **Provisional thresholds until milestone 7** (milestone 5).
+    `config/baseline_provisional.yaml` holds the milestone 4 test fixture (DECISIONS 24):
+    each degraded band is the signal's range over the calibration split's full windows,
+    each unsafe band that range widened by half its width. It exists only so the runner
+    (and the node in milestone 6) has thresholds to run with, and its header says so.
+    A test recomputes every value from the committed replay and fails if any differs.
+    With it, clean frames are already out of NOMINAL: on both ramps, 81 of the 171 clean
+    frames after warm-up are DEGRADED. Milestone 7 replaces the file with
+    `config/baseline.yaml`.
+30. **Two determinism tests** (milestone 5, brief section 7 step 5). A gtest writes both
+    committed ramps twice through `write_offline_csv` and compares the strings. A CTest
+    script runs the built `offline_runner` binary twice on `noise_ramp` and compares the
+    files with `cmake -E compare_files`, so the executable, the config loading and the
+    file writing are covered too, not only the library.

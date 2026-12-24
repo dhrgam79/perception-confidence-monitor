@@ -1,0 +1,15 @@
+# fog_ramp: clean, then fog severity 1 to 5 (brief section 6.7).
+# Shows silent misses: fewer detections, little confidence change.
+# Segments play back to back. Each takes the frames at the scenario's
+# current position (DECISIONS 27), so the 700 frames use the first 700
+# evaluation frames once each: clean on frames 0-199, severity 1 on
+# frames 200-299, and so on. No image appears twice.
+name: fog_ramp
+rate_hz: 10.0
+segments:
+  - {condition: evaluation/clean, frames: 200}
+  - {condition: evaluation/fog_1, frames: 100}
+  - {condition: evaluation/fog_2, frames: 100}
+  - {condition: evaluation/fog_3, frames: 100}
+  - {condition: evaluation/fog_4, frames: 100}
+  - {condition: evaluation/fog_5, frames: 100}

@@ -1,0 +1,13 @@
+# Monitor parameters (brief sections 6.3 and 6.4). A ROS 2 parameter file:
+# monitor_node (milestone 6) reads this block as its parameters, and
+# offline_runner reads the same block, so both run with the same values.
+# Signal thresholds are in a separate file (config/baseline*.yaml).
+monitor_node:
+  ros__parameters:
+    window_frames: 30       # W, frames in the rolling window
+    temperature: 1.043      # T from detector-reliability; near identity (brief 6.3)
+    keep_threshold: 0.3     # tau: calibrated score >= tau is "kept"
+    min_score: 0.05         # detector's own score threshold; lower scores are not counted
+    k_up: 5                 # consecutive frames in breach before escalating
+    k_down: 30              # consecutive frames clear before de-escalating
+    stale_timeout_ms: 500   # no frame for longer than this -> NO_INPUT
