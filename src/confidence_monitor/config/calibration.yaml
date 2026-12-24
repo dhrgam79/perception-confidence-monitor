@@ -1,0 +1,68 @@
+# Threshold rule for calibrate_baseline (milestone 7, brief section 6.5;
+# DECISIONS 39-45). Only clean images set thresholds. The evaluation clean
+# images are split at random into a calibration half and a held-out half;
+# the held-out half, clean and corrupted, is used only to report results.
+calibration:
+  seed: 20261224
+  clean_condition: evaluation/clean
+  calibration_split_condition: calibration/clean
+  corrupted_conditions:
+    - evaluation/gaussian_noise_1
+    - evaluation/gaussian_noise_2
+    - evaluation/gaussian_noise_3
+    - evaluation/gaussian_noise_4
+    - evaluation/gaussian_noise_5
+    - evaluation/fog_1
+    - evaluation/fog_2
+    - evaluation/fog_3
+    - evaluation/fog_4
+    - evaluation/fog_5
+  calibration_images: 375     # of the 750 evaluation clean images; the other 375 are held out
+  resampled_windows: 20000    # random windows per threshold estimate
+  max_tail_count: 4000        # deepest bound tried: 4000 of 20000 windows (20%) per side
+  unsafe_tail_divisor: 10     # unsafe bound sits 10 times deeper in the tail than degraded
+  cv_repeats: 10              # random halvings of the calibration pool
+  cv_streams: 40              # random image orders played on each held-back half
+  stream_rate_hz: 10.0        # frame period of the played streams (as the demo)
+  eval_streams: 100           # random image orders per held-out condition
+  separation_windows: 20000   # random held-out windows per condition, signal_separation.csv
+  # Operating point written to config/baseline.yaml: at most 5% of clean
+  # frames after warm-up not NOMINAL, as estimated by cross-validation.
+  target_not_nominal: 0.05
+  curve_targets: [0.01, 0.02, 0.05, 0.1, 0.2, 0.3]
+  baseline_variant: all_w30
+  # Signal configurations to calibrate and compare. A side is the direction
+  # that raises an alarm: low, high, both or off (signal not used).
+  variants:
+    - name: all_w30           # brief section 6.3 as written
+      window_frames: 30
+      pool_calibration_split: true
+      sides: {mean_kept_confidence: low, kept_detections_per_frame: low, low_confidence_share: high}
+    - name: all_w30_eval_only  # same, calibration pool without the 250-image split
+      window_frames: 30
+      pool_calibration_split: false
+      sides: {mean_kept_confidence: low, kept_detections_per_frame: low, low_confidence_share: high}
+    - name: all_w30_two_sided  # every signal alarms in both directions
+      window_frames: 30
+      pool_calibration_split: true
+      sides: {mean_kept_confidence: both, kept_detections_per_frame: both, low_confidence_share: both}
+    - name: confidence_w30    # S1 and S3 only, no count signal
+      window_frames: 30
+      pool_calibration_split: true
+      sides: {mean_kept_confidence: low, kept_detections_per_frame: "off", low_confidence_share: high}
+    - name: s3_w30
+      window_frames: 30
+      pool_calibration_split: true
+      sides: {mean_kept_confidence: "off", kept_detections_per_frame: "off", low_confidence_share: high}
+    - name: s2_w30
+      window_frames: 30
+      pool_calibration_split: true
+      sides: {mean_kept_confidence: "off", kept_detections_per_frame: low, low_confidence_share: "off"}
+    - name: all_w60
+      window_frames: 60
+      pool_calibration_split: true
+      sides: {mean_kept_confidence: low, kept_detections_per_frame: low, low_confidence_share: high}
+    - name: s3_w60
+      window_frames: 60
+      pool_calibration_split: true
+      sides: {mean_kept_confidence: "off", kept_detections_per_frame: "off", low_confidence_share: high}

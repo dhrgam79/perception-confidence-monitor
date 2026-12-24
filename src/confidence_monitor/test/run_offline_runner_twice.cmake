@@ -25,7 +25,7 @@ foreach(run a b)
   execute_process(
     COMMAND "${RUNNER}"
     --params "${CONFIG_DIR}/monitor.yaml"
-    --thresholds "${CONFIG_DIR}/baseline_provisional.yaml"
+    --thresholds "${CONFIG_DIR}/baseline.yaml"
     --scenario "${CONFIG_DIR}/scenarios/noise_ramp.yaml"
     --replay-dir "${REPLAY_DIR}"
     --output "${OUT_DIR}/${run}.csv"

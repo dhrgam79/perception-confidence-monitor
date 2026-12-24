@@ -256,3 +256,103 @@ Numbered, newest last. Each entry: the decision and the reason.
     129, 176, 336, 391, 429, 526, 534) and went to NO_INPUT 554 ms after the last frame.
     With the provisional thresholds (DECISIONS 29) that still includes DEGRADED on clean
     frames; milestone 7 sets the real thresholds.
+39. **Thresholds come from a random half of the evaluation clean images, plus the
+    calibration split** (milestone 7; replaces DECISIONS 29 and
+    `config/baseline_provisional.yaml`). DECISIONS 24 showed that bands from the 250
+    calibration images alone flag most evaluation clean windows. The 750 evaluation clean
+    images are now split at random (seeded, `results/calibration/split.csv`) into a
+    calibration half and a held-out half of 375 each. Thresholds are fitted on a pool of
+    the calibration half plus the 250-image calibration split (625 images); the held-out
+    half, clean and under every corruption, is only used to report results. This departs
+    from brief section 6.5 ("the evaluation split is not used to choose any threshold"):
+    half of it now is, and the other half is never. Dhrgam chose this plan on 2026-12-21.
+    The variant without the calibration split (`all_w30_eval_only`) is in the curve; it
+    gives 6.0% held-out false alarms at the 5% target against 4.8% with it.
+40. **The split is random, not the first and second half of the image order.** The
+    replay keeps detector-reliability's image order, which is sorted by COCO image id,
+    and content drifts along it: in a prototype, 30-image windows from the first 375
+    images averaged 9.8 kept detections per frame (S2) against 7.5 for the last 375, more
+    than one standard deviation of S2 between windows. A contiguous split would
+    have calibrated on different scenes from the ones it was tested on. The same drift
+    runs through the committed ramps, which play images in that order: part of the S2 drop
+    along `noise_ramp` and `fog_ramp` is content, not corruption. Milestone 8 has to
+    allow for that. Held-out streams in this milestone play the images in random orders.
+41. **Random numbers come from SplitMix64, written out in `calibration.cpp`.** Its output
+    is fixed by its definition, and the shuffle and bounded draw built on it are too, so a
+    seed gives the same split, windows and streams with any compiler. `std::shuffle` and
+    the `std::` distributions are implementation-defined. Each use of the master seed
+    gets its own derived seed (split 1, final windows 2, held-out streams 4, separation
+    windows 5, cross-validation repeat r: 1000 + r, 2000 + r, 3000 + r).
+42. **One-sided bands, in the directions the brief gives each signal** (brief section
+    6.3): S1 alarms low, S2 alarms low (silent misses), S3 alarms high (noisier scores).
+    A second side on each signal would add false alarms for a direction no failure mode
+    predicts. S1's direction also matches what DECISIONS 17 recorded under noise, which
+    was measured on corrupted data, so the choice is not blind; `all_w30_two_sided`
+    (every signal both ways) is in the curve for comparison.
+43. **The threshold rule** (brief section 6.5). 20,000 windows of 30 distinct images are
+    drawn at random from the pool. A tail count k puts each lower bound at the k-th
+    smallest window value and each upper bound at the k-th largest, so at most k of
+    the 20,000 windows (k / 20,000) fall outside each bound: percentiles, not min/max.
+    The unsafe bands use k / 10, ten times deeper in the tail. k is chosen from the
+    calibration pool alone by cross-validation of the whole monitor, hysteresis
+    included: the pool is halved at random 10 times; bounds come from windows resampled
+    on one half; 40 random orders of the other half are played through `Monitor`; the
+    share of frames after warm-up that are not NOMINAL is averaged. k is the largest
+    candidate (candidates 0, 1, 2, ... growing by a quarter) before the first whose
+    average exceeds the 5% target. Reasons:
+    - The target is the brief's false-alarm rate (section 6.6: share of clean frames
+      after warm-up not in NOMINAL), not a window breach rate. The two differ by a lot:
+      one image far out of the ordinary sits in 30 consecutive windows, and k_down = 30
+      holds the alarm 30 more frames, so a 1% window breach rate becomes several percent
+      of frames.
+    - Fitting k on the same images it is scored on overfits: in a prototype, bounds set
+      to give 5% on the calibration half gave 26% on the held-out half, because the
+      bounds sit just past the calibration half's own most unusual images. The
+      cross-validated rule scores every candidate on images its bounds were not fitted
+      on. On the held-out half it lands at 4.8% for the 5% target (estimate 4.5%).
+44. **Results are on held-out streams, measured with the full monitor.** For each
+    condition, 100 random orders of the 375 held-out images are played (the same orders
+    for every condition, so conditions differ only by the corruption), and the curve
+    reports the share of frames after warm-up not NOMINAL and UNSAFE
+    (`results/calibration/operating_curve.csv`, operating points 1%, 2%, 5%, 10%, 20% and
+    30%, eight variants). `signal_separation.csv` shows, before any threshold, how far
+    each signal's windows move from clean windows of the same held-out images (AUC).
+    Detection delay and precision/recall tracking come in milestone 8; any GT-based
+    scoring there must leave out crowd-ignored detections (DECISIONS 6).
+45. **Finding: the monitor catches Gaussian noise and does not catch fog** (baseline
+    `all_w30`, held-out, 5% target). Clean frames not NOMINAL: 4.8% (0.3% UNSAFE). Noise
+    levels 1-5: 38%, 78%, 99.4%, 100%, 100%. Fog levels 1-5: 8.1%, 5.2%, 6.2%, 5.5%,
+    6.0%, the same as clean. No variant separates fog at a low false-alarm rate: the best,
+    S3 alone with a 60-frame window, flags 21% of fog 5 frames at 3.4% clean. The window
+    statistics say why. Under fog S1 does not move at all (AUC 0.48-0.52), and S3 and S2
+    move a little (fog 5: AUC 0.68 for S3, 0.70 for S2), less than the scene-to-scene
+    spread of a 30-image COCO window. The milestone 7 plan expected confidence signals to
+    see fog better than counts; S1 does not, and S2 moves most, but its clean spread is
+    too wide for a low-false-alarm bound. This is detector-reliability's "silent miss"
+    mode: fog lowers recall without leaving a footprint in confidence or counts that a
+    window of unrelated images can show. It is a result, and the thresholds were not tuned
+    to hide it.
+46. **The baseline stays the brief's configuration** (`all_w30`: S1-S3, W = 30); the other
+    variants are for comparison and were not used to pick it, because choosing signals
+    by their detection rates would tune on corrupted data. What the comparison shows at
+    the 5% target: S3 alone does as well as all three on noise with fewer false alarms
+    (2.9%); S2 alone catches almost nothing below noise level 5; a 60-frame window raises
+    noise level 1 from 38% to 53% and level 2 from 78% to 95%, at the cost of a longer
+    delay, which milestone 8 measures. A change of signals or window is the author's call.
+47. **`calibrate_baseline` writes `config/baseline.yaml`, and a test recomputes it.** The
+    tool reads `config/calibration.yaml` (every setting of the rule, the variants and the
+    conditions) and `monitor.yaml` (window, scores, hysteresis), and fails if the baseline
+    variant's window differs from `monitor.yaml`'s. `test_baseline_replay_data` reruns the
+    baseline variant's cross-validation and compares every threshold exactly, checks
+    `split.csv` against the seeded split, and checks the curve's clean and fog 5 rows at
+    the operating point. With `config/baseline.yaml`, both ramps are NOMINAL on all 171
+    clean frames after warm-up; `noise_ramp` goes to UNSAFE at step 336 (noise level 2),
+    and `fog_ramp` shows DEGRADED for only 39 of its 500 fog frames. The ramps' clean
+    images include calibration images, so those 171 frames are not a held-out result.
+48. **Disclosure: the evaluation data was looked at while designing the rule.** A Python
+    prototype measured held-out rates for several rules, windows and signal sets before
+    the C++ tool existed, on a different random split (another generator and seed). That
+    is how the overfitting in DECISIONS 43 and the fog result were first seen. The
+    committed numbers come from a fresh split, and no committed setting was picked by its
+    held-out score; the 5% target, the rule and the baseline variant follow the plan
+    from 2026-12-21 and the brief.

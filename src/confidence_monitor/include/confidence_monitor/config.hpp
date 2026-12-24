@@ -17,8 +17,11 @@
 #define CONFIDENCE_MONITOR__CONFIG_HPP_
 
 #include <stdexcept>
+#include <cstddef>
 #include <string>
+#include <vector>
 
+#include "confidence_monitor/calibration.hpp"
 #include "confidence_monitor/monitor.hpp"
 #include "confidence_monitor/scenario.hpp"
 #include "confidence_monitor/state_machine.hpp"
@@ -60,6 +63,48 @@ MonitorParams load_monitor_params(
   const std::string & params_path,
   const std::string & thresholds_path,
   const std::string & node_name = kMonitorNodeName);
+
+/// Like load_monitor_params, without a thresholds file: every band of the
+/// result is empty. calibrate_baseline starts from it, because the
+/// thresholds are what it computes.
+MonitorParams load_monitor_settings(
+  const std::string & params_path,
+  const std::string & node_name = kMonitorNodeName);
+
+/// One signal configuration that calibrate_baseline calibrates and
+/// evaluates (config/calibration.yaml, `variants`).
+struct CalibrationVariant
+{
+  std::string name;
+  std::size_t window_frames{0};
+  /// Also draw calibration windows from the 250-image calibration split,
+  /// not only from the calibration half of the evaluation clean images.
+  bool pool_calibration_split{false};
+  SignalSides sides;
+};
+
+/// config/calibration.yaml (milestone 7).
+struct CalibrationConfig
+{
+  CalibrationSettings settings;  ///< period_ns comes from stream_rate_hz.
+  std::string clean_condition;        ///< Split into calibration and held-out halves.
+  std::string calibration_split_condition;  ///< Pooled in by pool_calibration_split.
+  /// Corrupted conditions evaluated on the held-out images. Each must hold
+  /// the same images as clean_condition, in the same order.
+  std::vector<std::string> corrupted_conditions;
+  std::size_t calibration_images{0};  ///< Of the clean_condition images.
+  std::size_t eval_streams{0};        ///< Streams per held-out condition.
+  std::size_t separation_windows{0};  ///< Windows per condition for the AUC table.
+  double target_not_nominal{0.0};     ///< Operating point written to baseline.yaml.
+  std::vector<double> curve_targets;  ///< Operating points in the reported curve.
+  std::string baseline_variant;       ///< Variant written to baseline.yaml.
+  std::vector<CalibrationVariant> variants;
+};
+
+/// Reads and checks config/calibration.yaml: unknown keys are errors,
+/// variant names are unique, baseline_variant names one of them, and every
+/// target is in (0, 1).
+CalibrationConfig load_calibration_config(const std::string & path);
 
 /// Reads a scenario file (config/scenarios/*.yaml) and validates it.
 Scenario load_scenario(const std::string & path);
