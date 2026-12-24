@@ -16,16 +16,22 @@
 #include <gtest/gtest.h>
 
 #include <fstream>
+#include <iterator>
 #include <string>
 
 #include "confidence_monitor/config.hpp"
 
+using confidence_monitor::CalibrationConfig;
+using confidence_monitor::CalibrationVariant;
 using confidence_monitor::ConfigError;
+using confidence_monitor::load_calibration_config;
 using confidence_monitor::load_monitor_params;
+using confidence_monitor::load_monitor_settings;
 using confidence_monitor::load_scenario;
 using confidence_monitor::load_thresholds;
 using confidence_monitor::MonitorParams;
 using confidence_monitor::Scenario;
+using confidence_monitor::Side;
 using confidence_monitor::Thresholds;
 
 namespace
@@ -95,7 +101,7 @@ TEST(Config, CommittedMonitorYamlHasTheBriefDefaults)
 {
   const MonitorParams p = load_monitor_params(
     std::string(kConfigDir) + "/monitor.yaml",
-    std::string(kConfigDir) + "/baseline_provisional.yaml");
+    std::string(kConfigDir) + "/baseline.yaml");
   EXPECT_EQ(p.window_frames, 30u);
   EXPECT_EQ(p.signals.temperature, 1.043);
   EXPECT_EQ(p.signals.keep_threshold, 0.3);
@@ -260,4 +266,71 @@ TEST(Config, UnreadableFilesAreConfigErrors)
     [] {load_scenario(write_file("bad.yaml", "name: [unclosed\n"));}, "not valid YAML");
   expect_config_error(
     [] {load_scenario(write_file("list.yaml", "- 1\n- 2\n"));}, "top level: expected a map");
+}
+
+TEST(Config, MonitorSettingsAreTheParamsWithoutThresholds)
+{
+  const std::string params = std::string(kConfigDir) + "/monitor.yaml";
+  const MonitorParams a = load_monitor_settings(params);
+  const MonitorParams b = load_monitor_params(params, std::string(kConfigDir) + "/baseline.yaml");
+  EXPECT_EQ(a.window_frames, b.window_frames);
+  EXPECT_EQ(a.signals.temperature, b.signals.temperature);
+  EXPECT_EQ(a.hysteresis.k_down, b.hysteresis.k_down);
+  EXPECT_EQ(a.stale_timeout_ns, b.stale_timeout_ns);
+  EXPECT_FALSE(a.thresholds.kept_per_frame.degraded.low);
+  EXPECT_TRUE(b.thresholds.kept_per_frame.degraded.low);
+}
+
+TEST(Config, CommittedCalibrationYamlLoads)
+{
+  const CalibrationConfig c = load_calibration_config(std::string(kConfigDir) +
+    "/calibration.yaml");
+  EXPECT_EQ(c.clean_condition, "evaluation/clean");
+  EXPECT_EQ(c.corrupted_conditions.size(), 10u);
+  EXPECT_EQ(c.calibration_images, 375u);
+  EXPECT_EQ(c.target_not_nominal, 0.05);
+  EXPECT_EQ(c.settings.period_ns, 100000000);
+  EXPECT_EQ(c.baseline_variant, "all_w30");
+  ASSERT_FALSE(c.variants.empty());
+  const CalibrationVariant & v = c.variants.front();
+  EXPECT_EQ(v.name, "all_w30");
+  EXPECT_EQ(v.window_frames, 30u);
+  EXPECT_TRUE(v.pool_calibration_split);
+  EXPECT_EQ(v.sides.mean_kept_confidence, Side::kLow);
+  EXPECT_EQ(v.sides.kept_per_frame, Side::kLow);
+  EXPECT_EQ(v.sides.low_confidence_share, Side::kHigh);
+}
+
+TEST(Config, CalibrationErrorsNameTheKey)
+{
+  const std::string good = [] {
+      std::ifstream in(std::string(kConfigDir) + "/calibration.yaml");
+      return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }();
+  auto load_with = [&good](const std::string & from, const std::string & to) {
+      std::string text = good;
+      const std::size_t at = text.find(from);
+      ASSERT_NE(at, std::string::npos) << from;
+      text.replace(at, from.size(), to);
+      load_calibration_config(write_file("c.yaml", text));
+    };
+  expect_config_error(
+    [&] {load_with("  seed: 20261224", "  seed: 1\n  sed: 2");}, "calibration.sed: unknown key");
+  expect_config_error(
+    [&] {load_with("kept_detections_per_frame: low", "kept_detections_per_frame: down");},
+    "expected off, low, high or both, got 'down'");
+  expect_config_error(
+    [&] {load_with("baseline_variant: all_w30", "baseline_variant: nope");},
+    "calibration.baseline_variant: must name one of the variants");
+  expect_config_error(
+    [&] {load_with("target_not_nominal: 0.05", "target_not_nominal: 1.5");},
+    "calibration.target_not_nominal: must be between 0 and 1");
+  expect_config_error(
+    [&] {load_with("- name: all_w30_eval_only ", "- name: all_w30 ");},
+    "names must be non-empty and unique");
+  expect_config_error(
+    [&] {load_with("max_tail_count: 4000", "max_tail_count: 20000");},
+    "max_tail_count must be below resampled_windows");
+  expect_config_error(
+    [&] {load_with("stream_rate_hz: 10.0", "stream_rate_hz: 0");}, "calibration.stream_rate_hz");
 }

@@ -43,8 +43,8 @@ def generate_launch_description():
             description='Scenario name: a file config/scenarios/<name>.yaml'),
         DeclareLaunchArgument(
             'thresholds',
-            default_value=os.path.join(config, 'baseline_provisional.yaml'),
-            description='Signal thresholds file (provisional until milestone 7)'),
+            default_value=os.path.join(config, 'baseline.yaml'),
+            description='Signal thresholds file (written by calibrate_baseline)'),
         DeclareLaunchArgument(
             'replay_dir', default_value=os.path.join(share, 'replay'),
             description='Folder with the exported replay CSVs'),

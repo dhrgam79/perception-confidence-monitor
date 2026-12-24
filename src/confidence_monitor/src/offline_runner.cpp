@@ -39,8 +39,7 @@ constexpr const char * kUsage =
   "\n"
   "  --params      ROS 2 parameter file with monitor_node's parameters\n"
   "                (config/monitor.yaml)\n"
-  "  --thresholds  signal bands (config/baseline_provisional.yaml until\n"
-  "                milestone 7 writes config/baseline.yaml)\n"
+  "  --thresholds  signal bands (config/baseline.yaml)\n"
   "  --scenario    scenario file (config/scenarios/*.yaml)\n"
   "  --replay-dir  folder with the exported replay CSVs (data/replay)\n"
   "  --output      CSV file to write, or - for standard output\n";

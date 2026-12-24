@@ -25,6 +25,7 @@ add_library(confidence_monitor_core
   src/monitor.cpp
   src/scenario.cpp
   src/offline_run.cpp
+  src/calibration.cpp
 )
 target_include_directories(confidence_monitor_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -79,7 +80,13 @@ rclcpp_components_register_node(confidence_monitor_ros
 get_filename_component(PCM_REPLAY_DATA_DIR
   "${CMAKE_CURRENT_SOURCE_DIR}/../../data/replay" ABSOLUTE)
 
-install(TARGETS offline_runner DESTINATION lib/${PROJECT_NAME})
+# Sets the signal thresholds from clean images and evaluates them on
+# held-out images (milestone 7). Reads manifest.json with yaml-cpp.
+add_executable(calibrate_baseline src/calibrate_baseline.cpp)
+target_link_libraries(calibrate_baseline confidence_monitor_config yaml-cpp::yaml-cpp)
+target_compile_options(calibrate_baseline PRIVATE ${PCM_WARNINGS})
+
+install(TARGETS offline_runner calibrate_baseline DESTINATION lib/${PROJECT_NAME})
 install(TARGETS confidence_monitor_ros
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
@@ -107,7 +114,7 @@ if(BUILD_TESTING)
 
   foreach(name test_rolling_window test_signals test_replay_reader test_replay_data
     test_state_machine test_monitor test_monitor_replay_data test_scenario
-    test_offline_run)
+    test_offline_run test_calibration)
     ament_add_gtest(${name} test/${name}.cpp)
     target_compile_options(${name} PRIVATE ${PCM_WARNINGS})
     target_link_libraries(${name} confidence_monitor_core)
@@ -118,6 +125,17 @@ if(BUILD_TESTING)
     target_compile_options(${name} PRIVATE ${PCM_WARNINGS})
     target_link_libraries(${name} confidence_monitor_config)
   endforeach()
+  # Recomputes config/baseline.yaml from the replay data (about a minute).
+  ament_add_gtest(test_baseline_replay_data test/test_baseline_replay_data.cpp TIMEOUT 600)
+  target_compile_options(test_baseline_replay_data PRIVATE ${PCM_WARNINGS})
+  target_link_libraries(test_baseline_replay_data confidence_monitor_config)
+  get_filename_component(PCM_RESULTS_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../results/calibration" ABSOLUTE)
+  target_compile_definitions(test_baseline_replay_data PRIVATE
+    PCM_REPLAY_DATA_DIR="${PCM_REPLAY_DATA_DIR}"
+    PCM_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config"
+    PCM_RESULTS_DIR="${PCM_RESULTS_DIR}")
+
   # The reader tests write their own gzip fixtures.
   target_link_libraries(test_replay_reader ZLIB::ZLIB)
 

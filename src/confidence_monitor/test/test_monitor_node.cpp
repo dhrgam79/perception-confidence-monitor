@@ -241,10 +241,10 @@ constexpr std::int64_t kMs = 1000000;
 TEST_F(RosTest, ParametersMatchTheOfflineLoader)
 {
   const auto node = make_node({"-p",
-        "thresholds_file:=" + config_file("baseline_provisional.yaml")});
+        "thresholds_file:=" + config_file("baseline.yaml")});
   const cm::MonitorParams a = node->monitor_params();
   const cm::MonitorParams b = cm::load_monitor_params(config_file("monitor.yaml"),
-    config_file("baseline_provisional.yaml"));
+    config_file("baseline.yaml"));
   EXPECT_EQ(a.window_frames, b.window_frames);
   EXPECT_EQ(a.signals.temperature, b.signals.temperature);
   EXPECT_EQ(a.signals.keep_threshold, b.signals.keep_threshold);
@@ -265,12 +265,12 @@ TEST_F(RosTest, ParametersMatchTheOfflineLoader)
 TEST_F(RosTest, NodeOnlySettingsFromMonitorYaml)
 {
   const auto node = make_node({"-p",
-        "thresholds_file:=" + config_file("baseline_provisional.yaml")});
+        "thresholds_file:=" + config_file("baseline.yaml")});
   const cm::MonitorNodeSettings & s = node->settings();
   EXPECT_EQ(s.input_topic, "/detections");
   EXPECT_EQ(s.output_topic, "/monitor/state");
   EXPECT_EQ(s.tick_period_ns, 100 * kMs);
-  EXPECT_EQ(s.thresholds_file, config_file("baseline_provisional.yaml"));
+  EXPECT_EQ(s.thresholds_file, config_file("baseline.yaml"));
   // Every node-only key the loader accepts is a parameter of the node.
   for (const char * key : cm::kMonitorNodeOnlyKeys) {
     EXPECT_TRUE(node->has_parameter(key)) << key;
@@ -297,13 +297,13 @@ TEST_F(RosTest, ClassFilterMatchesTheReplayManifest)
   }
   ASSERT_EQ(ids.size(), 8u);
   const auto node = make_node({"-p",
-        "thresholds_file:=" + config_file("baseline_provisional.yaml")});
+        "thresholds_file:=" + config_file("baseline.yaml")});
   EXPECT_EQ(node->settings().class_filter, ids);
 }
 
 TEST_F(RosTest, BadParametersAreErrors)
 {
-  const std::string th = "thresholds_file:=" + config_file("baseline_provisional.yaml");
+  const std::string th = "thresholds_file:=" + config_file("baseline.yaml");
   expect_node_error({}, "thresholds_file: missing");
   expect_node_error({"-p", th, "-p", "window_frame:=30"}, "window_frame: unknown key");
   expect_node_error({"-p", th, "-p", "k_up:=0"}, "k_up: must be at least 1");
@@ -333,19 +333,19 @@ TEST_F(RosTest, BadParametersAreErrors)
 TEST_F(RosTest, IntegerIsAcceptedForADouble)
 {
   const auto node =
-    make_node({"-p", "thresholds_file:=" + config_file("baseline_provisional.yaml"), "-p",
+    make_node({"-p", "thresholds_file:=" + config_file("baseline.yaml"), "-p",
         "temperature:=1"});
   EXPECT_EQ(node->monitor_params().signals.temperature, 1.0);
 }
 
 // The node publishes exactly what the core computes, on all 700 frames of
-// noise_ramp with the provisional thresholds: same state, cause, signals,
+// noise_ramp with the committed thresholds: same state, cause, signals,
 // frames in state and reason on every frame, stamped with the input's stamp.
 TEST_F(RosTest, NoiseRampMatchesTheCoreFrameByFrame)
 {
   // Ticks every 10 s of simulated time: no heartbeat between 100 ms frames.
   auto node = make_node(
-    {"-p", "thresholds_file:=" + config_file("baseline_provisional.yaml"), "-p",
+    {"-p", "thresholds_file:=" + config_file("baseline.yaml"), "-p",
       "use_sim_time:=true",
       "-p", "tick_period_ms:=10000"});
   Harness h(node);
@@ -356,7 +356,7 @@ TEST_F(RosTest, NoiseRampMatchesTheCoreFrameByFrame)
   const std::int64_t period = cm::frame_period_ns(scenario.rate_hz);
 
   cm::Monitor core(cm::load_monitor_params(config_file("monitor.yaml"),
-    config_file("baseline_provisional.yaml")));
+    config_file("baseline.yaml")));
   std::size_t n_nominal = 0;
   std::size_t n_degraded_or_worse = 0;
   for (std::size_t k = 0; k < frames.size(); ++k) {

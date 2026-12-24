@@ -22,6 +22,7 @@
 #include <limits>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -188,9 +189,8 @@ Thresholds load_thresholds(const std::string & path)
   return thresholds;
 }
 
-MonitorParams load_monitor_params(
+MonitorParams load_monitor_settings(
   const std::string & params_path,
-  const std::string & thresholds_path,
   const std::string & node_name)
 {
   const Node root = load_file(params_path);
@@ -219,9 +219,148 @@ MonitorParams load_monitor_params(
     stale.fail("too large");
   }
   params.stale_timeout_ns = stale_ms * 1000000;
+  validate_in(params, params_path);
+  return params;
+}
+
+MonitorParams load_monitor_params(
+  const std::string & params_path,
+  const std::string & thresholds_path,
+  const std::string & node_name)
+{
+  MonitorParams params = load_monitor_settings(params_path, node_name);
   params.thresholds = load_thresholds(thresholds_path);
   validate_in(params, params_path);
   return params;
+}
+
+namespace
+{
+
+Side read_side(const Node & node)
+{
+  const std::string v = node.as_string();
+  if (v == "off") {
+    return Side::kOff;
+  }
+  if (v == "low") {
+    return Side::kLow;
+  }
+  if (v == "high") {
+    return Side::kHigh;
+  }
+  if (v == "both") {
+    return Side::kBoth;
+  }
+  node.fail("expected off, low, high or both, got '" + v + "'");
+}
+
+bool read_bool(const Node & node)
+{
+  if (!node.yaml.IsScalar()) {
+    node.fail("expected true or false");
+  }
+  try {
+    return node.yaml.as<bool>();
+  } catch (const YAML::Exception &) {
+    node.fail("expected true or false, got '" + node.yaml.Scalar() + "'");
+  }
+}
+
+double read_fraction(const Node & node)
+{
+  const double v = node.as_double();
+  if (!(v > 0.0 && v < 1.0)) {
+    node.fail("must be between 0 and 1 (exclusive)");
+  }
+  return v;
+}
+
+}  // namespace
+
+CalibrationConfig load_calibration_config(const std::string & path)
+{
+  const Node root = load_file(path);
+  root.only_keys({"calibration"});
+  const Node c = root.child("calibration");
+  c.only_keys({
+      "seed", "clean_condition", "calibration_split_condition", "corrupted_conditions",
+      "calibration_images", "resampled_windows", "max_tail_count",
+      "unsafe_tail_divisor", "cv_repeats", "cv_streams", "stream_rate_hz", "eval_streams",
+      "separation_windows", "target_not_nominal", "curve_targets", "baseline_variant",
+      "variants"});
+  CalibrationConfig cfg;
+  CalibrationSettings & st = cfg.settings;
+  st.seed = static_cast<std::uint64_t>(c.child("seed").as_int(0));
+  st.resampled_windows = static_cast<std::size_t>(c.child("resampled_windows").as_int(1));
+  st.max_tail_count = static_cast<std::size_t>(c.child("max_tail_count").as_int(0));
+  st.unsafe_tail_divisor = static_cast<std::size_t>(c.child("unsafe_tail_divisor").as_int(1));
+  st.cv_repeats = static_cast<std::size_t>(c.child("cv_repeats").as_int(1));
+  st.cv_streams = static_cast<std::size_t>(c.child("cv_streams").as_int(1));
+  const Node rate = c.child("stream_rate_hz");
+  try {
+    st.period_ns = frame_period_ns(rate.as_double());
+  } catch (const std::invalid_argument & e) {
+    rate.fail(e.what());
+  }
+  validate_in(st, path);
+  cfg.clean_condition = c.child("clean_condition").as_string();
+  cfg.calibration_split_condition = c.child("calibration_split_condition").as_string();
+  const Node corrupted = c.child("corrupted_conditions");
+  if (!corrupted.yaml.IsSequence() || corrupted.yaml.size() == 0) {
+    corrupted.fail("expected a non-empty list");
+  }
+  for (std::size_t i = 0; i < corrupted.yaml.size(); ++i) {
+    cfg.corrupted_conditions.push_back(
+      Node{corrupted.yaml[i], path, corrupted.path + "[" + std::to_string(i) + "]"}.as_string());
+  }
+  cfg.calibration_images = static_cast<std::size_t>(c.child("calibration_images").as_int(1));
+  cfg.eval_streams = static_cast<std::size_t>(c.child("eval_streams").as_int(1));
+  cfg.separation_windows = static_cast<std::size_t>(c.child("separation_windows").as_int(1));
+  cfg.target_not_nominal = read_fraction(c.child("target_not_nominal"));
+
+  const Node targets = c.child("curve_targets");
+  if (!targets.yaml.IsSequence() || targets.yaml.size() == 0) {
+    targets.fail("expected a non-empty list");
+  }
+  for (std::size_t i = 0; i < targets.yaml.size(); ++i) {
+    cfg.curve_targets.push_back(
+      read_fraction(Node{targets.yaml[i], path, targets.path + "[" + std::to_string(i) + "]"}));
+  }
+
+  const Node variants = c.child("variants");
+  if (!variants.yaml.IsSequence() || variants.yaml.size() == 0) {
+    variants.fail("expected a non-empty list");
+  }
+  std::set<std::string> names;
+  for (std::size_t i = 0; i < variants.yaml.size(); ++i) {
+    const Node item{variants.yaml[i], path, variants.path + "[" + std::to_string(i) + "]"};
+    item.only_keys({"name", "window_frames", "pool_calibration_split", "sides"});
+    CalibrationVariant v;
+    v.name = item.child("name").as_string();
+    if (v.name.empty() || !names.insert(v.name).second) {
+      item.child("name").fail("names must be non-empty and unique");
+    }
+    v.window_frames = static_cast<std::size_t>(item.child("window_frames").as_int(1));
+    v.pool_calibration_split = read_bool(item.child("pool_calibration_split"));
+    const Node sides = item.child("sides");
+    sides.only_keys({"mean_kept_confidence", "kept_detections_per_frame", "low_confidence_share"});
+    v.sides.mean_kept_confidence = read_side(sides.child("mean_kept_confidence"));
+    v.sides.kept_per_frame = read_side(sides.child("kept_detections_per_frame"));
+    v.sides.low_confidence_share = read_side(sides.child("low_confidence_share"));
+    if (v.sides.mean_kept_confidence == Side::kOff && v.sides.kept_per_frame == Side::kOff &&
+      v.sides.low_confidence_share == Side::kOff)
+    {
+      sides.fail("at least one signal must be on");
+    }
+    cfg.variants.push_back(v);
+  }
+  const Node baseline = c.child("baseline_variant");
+  cfg.baseline_variant = baseline.as_string();
+  if (names.count(cfg.baseline_variant) == 0) {
+    baseline.fail("must name one of the variants");
+  }
+  return cfg;
 }
 
 Scenario load_scenario(const std::string & path)
