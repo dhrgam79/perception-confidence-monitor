@@ -11,10 +11,11 @@ detections can be matched to ground truth offline, the monitor itself is evaluat
 false-alarm rate on clean input, detection delay after a corruption starts, and how
 its state follows the detector's true windowed precision and recall.
 
-**Main finding.** At the same loss of recall, the monitor alarms on most Gaussian-noise
-windows and few fog windows. In windows where recall fell 20 to 30% below the same
-images clean, it was in alarm 94% of the time under noise and 13% of the time under
-fog. A monitor that watches only the detector's own output sees the footprint a
+**Main finding.** At the same loss of recall, the monitor alarms on most
+Gaussian-noise windows and few fog windows. In windows where recall fell 20 to 30%
+below the same images clean, it was in alarm 94% of the time under noise (14,804
+frames) and 13% of the time under fog (1,558 frames; fog rarely lowers recall that
+much). A monitor that watches only the detector's own output sees the footprint a
 corruption leaves in the scores, not the recall loss itself. Fog lowers recall while
 leaving confidence almost unchanged, the "silent miss" mode that detector-reliability
 described, and this monitor cannot see it.
@@ -262,8 +263,6 @@ documents that step, which is not needed to build, test or run anything here.
 - D. AL Kafaf, [detector-reliability](https://github.com/dhrgam79/detector-reliability)
   (v1.0): the recorded detections, the corruptions and the confident-error and
   silent-miss findings this project builds on.
-- F. Küppers, J. Kronenberger, A. Shantia, A. Haselhoff, "Multivariate Confidence
-  Calibration for Object Detection," CVPR Workshops, 2020.
 - D. Hendrycks, T. Dietterich, "Benchmarking Neural Network Robustness to Common
   Corruptions and Perturbations," ICLR, 2019.
 - ISO 21448:2022, Road vehicles: Safety of the intended functionality.

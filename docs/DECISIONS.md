@@ -433,8 +433,8 @@ Numbered, newest last. Each entry: the decision and the reason.
       a recall drop under 10% are alarmed 18% of the time, 10-20%: 66%, 20-30%: 94%,
       above 30%: almost always. Under fog recall drops 5/7/9/9/13% while precision
       rises 3-6% (fewer, surer detections), and the state does not follow (Spearman
-      0.06 and 0.01): fog windows with a 20-30% recall drop are alarmed 13% of the time,
-      noise windows with the same drop 94%. The monitor sees the footprint noise leaves
+      0.06 and 0.01): fog windows with a 20-30% recall drop (1,558 frames) are
+      alarmed 13% of the time, noise windows with the same drop 94%. The monitor sees the footprint noise leaves
       in the scores, not the recall loss itself: detector-reliability's silent miss.
     - Ramps (not held-out): all 171 steady clean frames and all 671 of `clean_control`
       NOMINAL. `noise_ramp` alarms 37 frames into level 2 (straight to UNSAFE, by S1),
