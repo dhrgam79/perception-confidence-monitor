@@ -334,3 +334,53 @@ TEST(Config, CalibrationErrorsNameTheKey)
   expect_config_error(
     [&] {load_with("stream_rate_hz: 10.0", "stream_rate_hz: 0");}, "calibration.stream_rate_hz");
 }
+
+TEST(Config, CommittedEvaluationYamlLoads)
+{
+  const confidence_monitor::EvaluationConfig e =
+    confidence_monitor::load_evaluation_config(std::string(kConfigDir) + "/evaluation.yaml");
+  EXPECT_EQ(e.streams, 100u);
+  EXPECT_EQ(e.clean_frames, 150u);
+  EXPECT_EQ(e.corrupted_frames, 225u);
+  EXPECT_EQ(e.period_ns, 100000000);
+  ASSERT_FALSE(e.variants.empty());
+  EXPECT_EQ(e.variants.front(), "all_w30");
+  ASSERT_EQ(e.conditions.size(), 11u);
+  EXPECT_EQ(e.conditions.front(), "evaluation/clean");
+  // Every variant is one that calibrate_baseline calibrates.
+  const CalibrationConfig c = load_calibration_config(std::string(kConfigDir) +
+    "/calibration.yaml");
+  for (const std::string & name : e.variants) {
+    bool found = false;
+    for (const CalibrationVariant & v : c.variants) {
+      found = found || v.name == name;
+    }
+    EXPECT_TRUE(found) << name;
+  }
+}
+
+TEST(Config, EvaluationErrorsNameTheKey)
+{
+  const std::string good = [] {
+      std::ifstream in(std::string(kConfigDir) + "/evaluation.yaml");
+      return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }();
+  auto load_with = [&good](const std::string & from, const std::string & to) {
+      std::string text = good;
+      const std::size_t at = text.find(from);
+      ASSERT_NE(at, std::string::npos) << from;
+      text.replace(at, from.size(), to);
+      confidence_monitor::load_evaluation_config(write_file("e.yaml", text));
+    };
+  expect_config_error(
+    [&] {load_with("  streams: 100", "  streams: 100\n  stream: 2");},
+    "evaluation.stream: unknown key");
+  expect_config_error(
+    [&] {load_with("clean_frames: 150", "clean_frames: 0");},
+    "evaluation.clean_frames: must be at least 1");
+  expect_config_error(
+    [&] {load_with("[all_w30, s3_w30,", "[all_w30, all_w30,");},
+    "evaluation.variants[1]: names must be non-empty and unique");
+  expect_config_error(
+    [&] {load_with("rate_hz: 10.0", "rate_hz: -1");}, "evaluation.rate_hz");
+}

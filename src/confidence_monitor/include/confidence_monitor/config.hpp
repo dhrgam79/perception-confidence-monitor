@@ -18,6 +18,7 @@
 
 #include <stdexcept>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -105,6 +106,31 @@ struct CalibrationConfig
 /// variant names are unique, baseline_variant names one of them, and every
 /// target is in (0, 1).
 CalibrationConfig load_calibration_config(const std::string & path);
+
+/// config/evaluation.yaml (milestone 8): the held-out step streams that
+/// run_step_streams plays. Each stream is a random order of the held-out
+/// images (the split of config/calibration.yaml): clean_frames clean, then
+/// corrupted_frames under one condition.
+struct EvaluationConfig
+{
+  std::uint64_t seed{0};
+  std::size_t streams{0};           ///< Random image orders per condition.
+  std::size_t clean_frames{0};      ///< Clean frames before the step.
+  std::size_t corrupted_frames{0};  ///< Frames after the step.
+  std::int64_t period_ns{0};        ///< From rate_hz.
+  /// Calibration variants to play; each needs a thresholds file written by
+  /// calibrate_baseline. The first must be calibration.yaml's baseline_variant.
+  std::vector<std::string> variants;
+  /// Conditions after the step. The clean condition is allowed: those
+  /// streams have no step at all and measure false alarms.
+  std::vector<std::string> conditions;
+};
+
+/// Reads and checks config/evaluation.yaml: unknown keys are errors, counts
+/// are at least 1, and variant and condition names are non-empty and unique.
+/// Whether clean_frames + corrupted_frames fits the held-out images, and
+/// whether the variants exist, is checked by run_step_streams.
+EvaluationConfig load_evaluation_config(const std::string & path);
 
 /// Reads a scenario file (config/scenarios/*.yaml) and validates it.
 Scenario load_scenario(const std::string & path);

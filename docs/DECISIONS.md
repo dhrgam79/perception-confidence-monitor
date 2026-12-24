@@ -356,3 +356,102 @@ Numbered, newest last. Each entry: the decision and the reason.
     committed numbers come from a fresh split, and no committed setting was picked by its
     held-out score; the 5% target, the rule and the baseline variant follow the plan
     from 2026-12-21 and the brief.
+49. **`calibrate_baseline` also writes every variant's thresholds at the baseline target**
+    (milestone 8), to `results/calibration/thresholds/<variant>.yaml`, in the format of
+    `config/baseline.yaml`. The delay comparison (DECISIONS 46, 57) needs them, and
+    recomputing them would mean rerunning each variant's cross-validation (about
+    20 seconds each). All other milestone 7 outputs are byte-identical to before.
+    `test_baseline_replay_data` checks each file against its recorded tail counts on
+    freshly resampled windows, the tail counts against `operating_curve.csv`, and the
+    baseline variant's bounds against `baseline.yaml`. The monitor reads only
+    `baseline.yaml`.
+50. **Delay and ground-truth scores come from held-out step streams, not from the two
+    ramps** (milestone 8, brief section 6.6). The ramps are one stream each, play
+    images in COCO id order, whose content drifts (DECISIONS 40), and their clean
+    frames include images that set the thresholds (DECISIONS 47). So
+    `run_step_streams` plays 100 random orders of the 375 held-out images per
+    condition: the first 150 frames clean, the next 225 under the condition, new images
+    all the way, as for a camera whose input turns bad while the scenes keep changing.
+    Every condition and every variant uses the same orders (seed 20261225 in
+    `config/evaluation.yaml`, a new seed). `evaluation/clean` as the condition is the
+    control: no step at all. 150 + 225 = 375 uses each held-out image once per stream.
+    The monitor runs in C++ (`play_step_stream`, the same `Monitor` as everywhere);
+    the scoring is in Python (`tools/evaluate_monitor.py`), as the brief puts it, and
+    reads only the monitor's output and the replay labels. The ramps are still scored
+    (`results/evaluation/ramps.csv`) and drawn, because they are the demo.
+51. **Ground truth per frame is over the monitor's own window** (milestone 8). For the
+    trailing W = 30 frames: windowed precision = TP / kept detections that are not
+    crowd-ignored, windowed recall = TP / non-crowd driving ground-truth boxes. "Kept"
+    is the monitor's definition (calibrated score >= tau = 0.3). Crowd-ignored
+    detections are left out of precision, as detector-reliability counts them
+    (DECISIONS 6; about 15% of clean detections); the monitor still sees them, because
+    a live detector would publish them. Python repeats one formula of the core, the
+    temperature calibration; as a check, its windowed kept count must reproduce
+    `kept_detections_per_frame` of every ramp row exactly, or the script stops.
+52. **Every window is also scored on the same images, clean** (milestone 8). Scene
+    content moves precision, recall and the signals by itself (DECISIONS 40), so what
+    the corruption did is the drop from that reference: `1 - value / clean value` over
+    the same 30 images. On the ramps the reference is the new scenario
+    `clean_control` (the ramps' 700 images, all clean, same steps); the figures draw it
+    as a grey twin of every line. Where both lines move together it is the scenes.
+53. **Delay definitions** (milestone 8). Delay is counted in frames with the first
+    corrupted frame as 1 (10 frames = 1 s). A stream already in DEGRADED or UNSAFE on
+    the frame before the step is left out of the delay and counted in
+    `alarmed_at_step`; it is a false alarm still running, not a detection. A stream
+    with no alarm in the 225 corrupted frames is a miss and counts as longer than any
+    delay, so a median that falls on a miss is reported as empty rather than as the
+    median of the detected streams. Quantiles use the nearest-rank rule, so they are
+    whole frames. Steady frames are those whose whole window is after the step; an
+    alarm onset is a steady frame in alarm after one that was not.
+54. **Figures are SVG written with the standard library** (milestone 8). The ROS image has
+    no plotting package, and adding matplotlib to the Dockerfile means a rebuild of the
+    Codespace and a large dependency for two figures. A hand-written SVG is also
+    byte-reproducible, so CI can check the committed figures. The cost is about 300
+    lines of drawing code in `tools/plot_scenarios.py`. Switching to matplotlib later
+    is the author's call.
+55. **The whole evaluation is rerun in CI** (milestone 8). `tools/run_evaluation.sh` runs
+    the three scenarios, the step streams, the scoring and the figures (about 20 s).
+    `test_evaluation_reproduces` runs it into the build folder and fails unless every
+    committed file in `results/evaluation` and `results/figures` comes out byte for
+    byte, with none missing or extra. Nothing in the evaluation was changed after its
+    first results were seen; the plot layout was adjusted for readability only.
+56. **Results, baseline `all_w30`, held-out step streams** (milestone 8):
+    - Clean: 4.9% of steady frames not NOMINAL (4.4% before the step), 16 alarm onsets
+      in 19,600 frames, about one false alarm every 2 minutes at 10 Hz, each held about
+      6 s by `k_down` = 30. 6 of 100 streams were already alarmed at the step.
+    - Gaussian noise, levels 1-5: steady frames not NOMINAL 39/76/99/100/100%. Detected
+      within 22.5 s in 94%/100%/100%/100%/100% of the 94 eligible streams; median delay
+      63/33/23/18/20 frames, 90th percentile 187/82/33/27/26. Even at the highest
+      levels the delay is about 2 s: the window has to fill with enough corrupted
+      frames, then `k_up` = 5 more frames pass.
+    - Fog, levels 1-5: steady frames not NOMINAL 6.5-10.6% against 4.9% clean, and an
+      alarm within 22.5 s in 37-47% of streams against 27% for the clean control. Fog
+      moves the alarm rate a little; not enough to detect it (DECISIONS 45).
+    - Against ground truth: under noise the windowed recall drops 10/16/28/43/61% from
+      the same images clean, precision 3/10/22/37/50%, and the state follows them
+      (Spearman 0.81 with the recall drop, 0.77 with the precision drop). Windows with
+      a recall drop under 10% are alarmed 18% of the time, 10-20%: 66%, 20-30%: 94%,
+      above 30%: almost always. Under fog recall drops 5/7/9/9/13% while precision
+      rises 3-6% (fewer, surer detections), and the state does not follow (Spearman
+      0.06 and 0.01): fog windows with a 20-30% recall drop are alarmed 13% of the time,
+      noise windows with the same drop 94%. The monitor sees the footprint noise leaves
+      in the scores, not the recall loss itself: detector-reliability's silent miss.
+    - Ramps (not held-out): all 171 steady clean frames and all 671 of `clean_control`
+      NOMINAL. `noise_ramp` alarms 37 frames into level 2 (straight to UNSAFE, by S1),
+      nothing at level 1, and drops back to NOMINAL for 5 frames early in level 3 where
+      the scenes lift S1 and S3 back inside their bounds. `fog_ramp` is DEGRADED for 30
+      frames in fog 3 (S3) and the last 9 frames of fog 5 (S2); in both places the clean
+      control lines are near the same bound, so these are mostly scene content.
+57. **Variant comparison for the deferred choice of DECISIONS 46** (milestone 8). Same
+    held-out streams, thresholds at the 5% target (`thresholds/`). Noise median delay in
+    frames at levels 2/3/5, clean steady rate, clean alarm onsets:
+    `all_w30` 33/23/20, 4.9%, 16; `s3_w30` 30/21/18, 5.2%, 28; `all_w60` 46/32/27, 5.9%,
+    16; `s3_w60` 38/27/24, 4.1%, 14. S3 alone with W = 30 reacts as fast as the
+    baseline, but its false alarms start more often (its clean rate before the step is
+    2.3% against 4.4%, so the two clean estimates do not agree on which has fewer).
+    A 60-frame window catches more of noise level 1 (53-55% of steady frames against
+    35-39%) and costs 5-13 frames (0.5-1.3 s) of delay at levels 2-5. `s3_w60` has the
+    fewest false alarms and is the only variant that moves under fog at all (27% of fog 5
+    steady frames). These numbers are on the held-out corrupted data, so picking the
+    variant from them would tune on the test set; the committed baseline stays `all_w30`
+    unless the author decides otherwise, and a switch has to say so in the README.

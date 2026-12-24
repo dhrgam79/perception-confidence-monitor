@@ -8,6 +8,7 @@ How the thresholds are chosen, and what the numbers mean: `docs/DECISIONS.md` 39
 |---|---|---|
 | `split.csv` | evaluation clean image | `frame_index`, `image_id`, `half` (`calibration` or `held_out`) |
 | `operating_curve.csv` | variant x operating point x held-out condition | the variant's window and alarm sides, calibration pool size, `target_not_nominal`, the chosen tail counts, the cross-validated estimate (`cv_not_nominal`, `cv_unsafe`), then `condition`, `severity`, `frames` and the measured `not_nominal_rate` and `unsafe_rate` |
+| `thresholds/<variant>.yaml` | variant | the variant's bounds at the baseline target, in the format of `config/baseline.yaml` (milestone 8, DECISIONS 49); read by `run_step_streams` for the delay comparison, never by the monitor |
 | `signal_separation.csv` | held-out condition x signal | mean window value, and `auc_lower` / `auc_higher`: the chance that a window under the condition is below / above a clean window of the same images (W = 30, no thresholds) |
 
 All rates are shares of frames after warm-up, over 100 random orders of the 375

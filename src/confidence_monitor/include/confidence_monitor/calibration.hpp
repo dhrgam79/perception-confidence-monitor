@@ -228,6 +228,25 @@ struct OperatingPoint
 OperatingPoint operating_point(
   const VariantCalibration & calibration, const SignalSides & sides, double target);
 
+/// Image order of step stream `stream` (milestone 8): 0..n_images-1
+/// shuffled with SplitMix64(derive_seed(seed, stream)). Each stream has its
+/// own seed, so stream s is the same order however many streams are played.
+std::vector<std::size_t> stream_order(
+  std::size_t n_images, std::uint64_t seed, std::uint64_t stream);
+
+/// Plays one step stream through a fresh Monitor (milestone 8): frames
+/// order[0..step) from `before`, then order[step..] from `after`, one frame
+/// every period_ns, and returns the state after each frame. `before` and
+/// `after` hold the same images under two conditions, in the same order, so
+/// the stream looks like a camera whose input turns bad at frame `step`
+/// while the scenes keep changing. Throws std::invalid_argument if the two
+/// pools differ in size, `order` is not a permutation of some of their
+/// indices (an index out of range or repeated), step > order.size(), or the
+/// period is not in (0, stale_timeout].
+std::vector<State> play_step_stream(
+  const MonitorParams & params, const FramePool & before, const FramePool & after,
+  const std::vector<std::size_t> & order, std::size_t step, std::int64_t period_ns);
+
 /// Probability that a corrupted window is further in the alarm direction
 /// than a clean one (area under the ROC curve; ties count one half).
 /// `high` true means larger values alarm. Throws std::invalid_argument if

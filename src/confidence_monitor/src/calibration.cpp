@@ -336,6 +336,48 @@ OperatingPoint operating_point(
   return op;
 }
 
+std::vector<std::size_t> stream_order(
+  std::size_t n_images, std::uint64_t seed, std::uint64_t stream)
+{
+  std::vector<std::size_t> order(n_images);
+  std::iota(order.begin(), order.end(), std::size_t{0});
+  SplitMix64 rng(derive_seed(seed, stream));
+  shuffle_in_place(order, rng);
+  return order;
+}
+
+std::vector<State> play_step_stream(
+  const MonitorParams & params, const FramePool & before, const FramePool & after,
+  const std::vector<std::size_t> & order, std::size_t step, std::int64_t period_ns)
+{
+  if (before.size() != after.size()) {
+    throw std::invalid_argument("play_step_stream: the two pools differ in size");
+  }
+  if (step > order.size()) {
+    throw std::invalid_argument("play_step_stream: step is past the end of the stream");
+  }
+  if (period_ns <= 0 || period_ns > params.stale_timeout_ns) {
+    throw std::invalid_argument("play_step_stream: period must be in (0, stale_timeout]");
+  }
+  std::vector<bool> seen(before.size(), false);
+  for (const std::size_t i : order) {
+    if (i >= before.size() || seen[i]) {
+      throw std::invalid_argument(
+              "play_step_stream: order has an index out of range or repeated");
+    }
+    seen[i] = true;
+  }
+  Monitor monitor(params);
+  std::vector<State> states;
+  states.reserve(order.size());
+  for (std::size_t k = 0; k < order.size(); ++k) {
+    const FramePool & pool = k < step ? before : after;
+    states.push_back(
+      monitor.on_frame(*pool[order[k]], static_cast<std::int64_t>(k) * period_ns).state);
+  }
+  return states;
+}
+
 double alarm_auc(std::vector<double> clean, std::vector<double> corrupted, bool high)
 {
   if (clean.empty() || corrupted.empty()) {

@@ -35,6 +35,8 @@ using confidence_monitor::Detection;
 using confidence_monitor::Frame;
 using confidence_monitor::FramePool;
 using confidence_monitor::make_pool;
+using confidence_monitor::Monitor;
+using confidence_monitor::play_step_stream;
 using confidence_monitor::MonitorParams;
 using confidence_monitor::ReplayFrame;
 using confidence_monitor::resample_windows;
@@ -45,6 +47,8 @@ using confidence_monitor::SignalParams;
 using confidence_monitor::Signals;
 using confidence_monitor::SignalSides;
 using confidence_monitor::split_images;
+using confidence_monitor::State;
+using confidence_monitor::stream_order;
 using confidence_monitor::SplitMix64;
 using confidence_monitor::StreamRates;
 using confidence_monitor::tail_grid;
@@ -403,4 +407,82 @@ TEST(AlarmAuc, CountsTiesAsOneHalf)
   EXPECT_EQ(alarm_auc({1}, {1}, false), 0.5);
   EXPECT_EQ(alarm_auc({1, 2}, {3, 0}, true) + alarm_auc({1, 2}, {3, 0}, false), 1.0);
   EXPECT_THROW(alarm_auc({}, {1}, true), std::invalid_argument);
+}
+
+// ---- Step streams (milestone 8) -----------------------------------------
+
+TEST(StreamOrder, IsAPermutationFixedBySeedAndStream)
+{
+  const std::vector<std::size_t> a = stream_order(50, 7, 3);
+  std::vector<std::size_t> sorted = a;
+  std::sort(sorted.begin(), sorted.end());
+  std::vector<std::size_t> iota(50);
+  std::iota(iota.begin(), iota.end(), std::size_t{0});
+  EXPECT_EQ(sorted, iota);
+  EXPECT_EQ(a, stream_order(50, 7, 3));
+  EXPECT_NE(a, stream_order(50, 7, 4));
+  EXPECT_NE(a, stream_order(50, 8, 3));
+  // Stream s is the shuffle with the stream's own derived seed.
+  std::vector<std::size_t> b = iota;
+  SplitMix64 rng(derive_seed(7, 3));
+  shuffle_in_place(b, rng);
+  EXPECT_EQ(a, b);
+}
+
+TEST(PlayStepStream, SwitchesPoolsAtTheStep)
+{
+  // Before: 5 kept detections per frame; after: none. S2 alone, lower bound
+  // 2, so the monitor is NOMINAL on clean frames and alarms after the step
+  // once enough empty frames are in the window and k_up = 2 have passed.
+  std::vector<Frame> clean_frames;
+  std::vector<Frame> bad_frames;
+  for (std::size_t i = 0; i < 12; ++i) {
+    clean_frames.push_back(frame_with(5, 0));
+    bad_frames.push_back(frame_with(0, 0));
+  }
+  MonitorParams p = params(4);
+  p.thresholds.kept_per_frame.degraded.low = 2.0;
+  p.thresholds.kept_per_frame.unsafe.low = 0.5;
+  const FramePool before = pool_of(clean_frames);
+  const FramePool after = pool_of(bad_frames);
+  std::vector<std::size_t> order(12);
+  std::iota(order.begin(), order.end(), std::size_t{0});
+  const std::vector<State> st = play_step_stream(p, before, after, order, 6, 100 * kMs);
+  ASSERT_EQ(st.size(), 12u);
+  // Warm-up for the first 3 frames, NOMINAL until the step.
+  for (std::size_t k = 0; k < 3; ++k) {
+    EXPECT_EQ(st[k], State::kNoInput) << k;
+  }
+  for (std::size_t k = 3; k < 6; ++k) {
+    EXPECT_EQ(st[k], State::kNominal) << k;
+  }
+  // Same as a Monitor fed the same frames by hand.
+  Monitor m(p);
+  for (std::size_t k = 0; k < 12; ++k) {
+    const Frame & f = k < 6 ? clean_frames[k] : bad_frames[k];
+    EXPECT_EQ(st[k], m.on_frame(f, static_cast<std::int64_t>(k) * 100 * kMs).state) << k;
+  }
+  EXPECT_NE(st.back(), State::kNominal);
+
+  // A step at 0 plays `after` only; a step at the end plays `before` only.
+  EXPECT_EQ(play_step_stream(p, before, after, order, 12, 100 * kMs)[11], State::kNominal);
+  EXPECT_EQ(play_step_stream(p, before, after, order, 0, 100 * kMs)[3], State::kUnsafe);
+}
+
+TEST(PlayStepStream, RejectsBadInput)
+{
+  std::vector<Frame> frames(4, frame_with(1, 0));
+  std::vector<Frame> three(3, frame_with(1, 0));
+  const FramePool pool = pool_of(frames);
+  const MonitorParams p = params(2);
+  const std::vector<std::size_t> order = {0, 1, 2, 3};
+  EXPECT_THROW(
+    play_step_stream(p, pool, pool_of(three), {0, 1, 2}, 1, 100 * kMs), std::invalid_argument);
+  EXPECT_THROW(play_step_stream(p, pool, pool, order, 5, 100 * kMs), std::invalid_argument);
+  EXPECT_THROW(play_step_stream(p, pool, pool, {0, 0}, 1, 100 * kMs), std::invalid_argument);
+  EXPECT_THROW(play_step_stream(p, pool, pool, {4}, 1, 100 * kMs), std::invalid_argument);
+  EXPECT_THROW(play_step_stream(p, pool, pool, order, 1, 0), std::invalid_argument);
+  EXPECT_THROW(play_step_stream(p, pool, pool, order, 1, 600 * kMs), std::invalid_argument);
+  // A prefix of a permutation is fine.
+  EXPECT_EQ(play_step_stream(p, pool, pool, {3, 1}, 1, 100 * kMs).size(), 2u);
 }
