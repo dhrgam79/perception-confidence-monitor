@@ -9,6 +9,10 @@ find_package(ament_cmake REQUIRED)
 find_package(confidence_monitor_msgs REQUIRED)
 find_package(ZLIB REQUIRED)
 find_package(yaml-cpp REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_components REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(vision_msgs REQUIRED)
 
 set(PCM_WARNINGS -Wall -Wextra -Wpedantic -Werror)
 
@@ -26,6 +30,8 @@ target_include_directories(confidence_monitor_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 )
 target_link_libraries(confidence_monitor_core PRIVATE ZLIB::ZLIB)
+# Linked into the shared node library below.
+set_target_properties(confidence_monitor_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(confidence_monitor_core PRIVATE ${PCM_WARNINGS})
 
 # Config file loading (YAML). Kept out of the core so the core needs nothing
@@ -35,14 +41,53 @@ target_link_libraries(confidence_monitor_config
   PUBLIC confidence_monitor_core
   PRIVATE yaml-cpp::yaml-cpp)
 target_compile_options(confidence_monitor_config PRIVATE ${PCM_WARNINGS})
+set_target_properties(confidence_monitor_config PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Runs the core over a scenario without ROS (milestone 5).
 add_executable(offline_runner src/offline_runner.cpp)
 target_link_libraries(offline_runner confidence_monitor_config)
 target_compile_options(offline_runner PRIVATE ${PCM_WARNINGS})
 
+# ROS 2 adapters (milestone 6): message conversions and the two nodes, built
+# as components. rclcpp_components_register_node also generates the
+# monitor_node and replay_node executables.
+add_library(confidence_monitor_ros SHARED
+  src/ros_conversions.cpp
+  src/monitor_node.cpp
+  src/replay_node.cpp
+)
+target_include_directories(confidence_monitor_ros PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_link_libraries(confidence_monitor_ros PUBLIC
+  confidence_monitor_config
+  rclcpp::rclcpp
+  rclcpp_components::component
+  ${std_msgs_TARGETS}
+  ${vision_msgs_TARGETS}
+  ${confidence_monitor_msgs_TARGETS}
+)
+target_compile_options(confidence_monitor_ros PRIVATE ${PCM_WARNINGS})
+rclcpp_components_register_node(confidence_monitor_ros
+  PLUGIN "confidence_monitor::MonitorNode"
+  EXECUTABLE monitor_node)
+rclcpp_components_register_node(confidence_monitor_ros
+  PLUGIN "confidence_monitor::ReplayNode"
+  EXECUTABLE replay_node)
+
+# Committed replay files from milestone 2 (data/replay/ at the repo root).
+get_filename_component(PCM_REPLAY_DATA_DIR
+  "${CMAKE_CURRENT_SOURCE_DIR}/../../data/replay" ABSOLUTE)
+
 install(TARGETS offline_runner DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+install(TARGETS confidence_monitor_ros
+  ARCHIVE DESTINATION lib
+  LIBRARY DESTINATION lib
+  RUNTIME DESTINATION bin)
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+# The replay data goes with the package, so the launch file finds it
+# wherever the workspace is (DECISIONS 37).
+install(DIRECTORY ${PCM_REPLAY_DATA_DIR}/ DESTINATION share/${PROJECT_NAME}/replay)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
@@ -76,9 +121,6 @@ if(BUILD_TESTING)
   # The reader tests write their own gzip fixtures.
   target_link_libraries(test_replay_reader ZLIB::ZLIB)
 
-  # Committed replay files from milestone 2 (data/replay/ at the repo root).
-  get_filename_component(PCM_REPLAY_DATA_DIR
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../data/replay" ABSOLUTE)
   foreach(name test_replay_data test_monitor_replay_data test_offline_replay_data)
     target_compile_definitions(${name} PRIVATE
       PCM_REPLAY_DATA_DIR="${PCM_REPLAY_DATA_DIR}")
@@ -86,6 +128,23 @@ if(BUILD_TESTING)
   set(PCM_CONFIG_DIR "${CMAKE_CURRENT_SOURCE_DIR}/config")
   foreach(name test_config test_offline_replay_data)
     target_compile_definitions(${name} PRIVATE PCM_CONFIG_DIR="${PCM_CONFIG_DIR}")
+  endforeach()
+
+  # ROS adapters (milestone 6). These tests start nodes in-process and drive
+  # them with simulated time, so they do not depend on wall-clock timing.
+  find_package(rosgraph_msgs REQUIRED)
+  # Each node test gets its own ROS domain, so tests run in parallel, or a
+  # demo running in the same Codespace, cannot see each other's topics.
+  set(PCM_DOMAIN_ID 61)
+  foreach(name test_ros_conversions test_monitor_node test_replay_node)
+    ament_add_gtest(${name} test/${name}.cpp TIMEOUT 120
+      ENV ROS_DOMAIN_ID=${PCM_DOMAIN_ID})
+    math(EXPR PCM_DOMAIN_ID "${PCM_DOMAIN_ID} + 1")
+    target_compile_options(${name} PRIVATE ${PCM_WARNINGS})
+    target_link_libraries(${name} confidence_monitor_ros ${rosgraph_msgs_TARGETS})
+    target_compile_definitions(${name} PRIVATE
+      PCM_REPLAY_DATA_DIR="${PCM_REPLAY_DATA_DIR}"
+      PCM_CONFIG_DIR="${PCM_CONFIG_DIR}")
   endforeach()
 
   # The built offline_runner, run twice on the committed noise_ramp scenario:

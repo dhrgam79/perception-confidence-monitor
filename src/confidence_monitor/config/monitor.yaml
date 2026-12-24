@@ -1,7 +1,8 @@
 # Monitor parameters (brief sections 6.3 and 6.4). A ROS 2 parameter file:
-# monitor_node (milestone 6) reads this block as its parameters, and
-# offline_runner reads the same block, so both run with the same values.
-# Signal thresholds are in a separate file (config/baseline*.yaml).
+# monitor_node reads this block as its parameters, and offline_runner reads
+# the same block, so both run with the same values (DECISIONS 26).
+# Signal thresholds are in a separate file (config/baseline*.yaml); the
+# launch file passes its path to monitor_node as thresholds_file.
 monitor_node:
   ros__parameters:
     window_frames: 30       # W, frames in the rolling window
@@ -11,3 +12,13 @@ monitor_node:
     k_up: 5                 # consecutive frames in breach before escalating
     k_down: 30              # consecutive frames clear before de-escalating
     stale_timeout_ms: 500   # no frame for longer than this -> NO_INPUT
+    # Read by monitor_node only (offline_runner accepts and ignores them).
+    input_topic: /detections        # vision_msgs/Detection2DArray
+    output_topic: /monitor/state    # confidence_monitor_msgs/MonitorState
+    # Detections whose class_id is not in this list are dropped before the
+    # monitor sees them (DECISIONS 16, 33). The 8 driving classes as COCO ids
+    # (data/replay/manifest.json): person, bicycle, car, motorcycle, bus,
+    # truck, traffic light, stop sign. Quoted, because class_id is a string
+    # in vision_msgs and ROS 2 would read unquoted numbers as integers.
+    class_filter: ["1", "2", "3", "4", "6", "8", "10", "13"]
+    tick_period_ms: 100     # staleness check, and heartbeat when no input arrives

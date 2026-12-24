@@ -185,3 +185,74 @@ Numbered, newest last. Each entry: the decision and the reason.
     script runs the built `offline_runner` binary twice on `noise_ramp` and compares the
     files with `cmake -E compare_files`, so the executable, the config loading and the
     file writing are covered too, not only the library.
+31. **The two nodes are components in one shared library** (milestone 6).
+    `confidence_monitor_ros` holds the message conversions, `MonitorNode` and `ReplayNode`;
+    `rclcpp_components_register_node` registers both and generates the `monitor_node` and
+    `replay_node` executables, so the nodes can also be loaded into one container process
+    later without code changes. The core and config libraries stay ROS-free; they are built
+    as position-independent static libraries so the shared library can link them.
+32. **Node parameters are all required, read-only and checked like the YAML loader**
+    (milestone 6). Every parameter is declared with no default, so a key missing from the
+    file is an error, not a silent value in code (brief section 5). After declaring, the
+    node fails if the parameter file sets any parameter it did not declare (DECISIONS 26).
+    An integer is accepted where a number is expected (`temperature: 1`), as in the
+    loader, and integers have the same lower limits. The node-only keys (`input_topic`,
+    `output_topic`, `class_filter`, `tick_period_ms`) are listed once in `config.hpp`; the
+    loader accepts them so `offline_runner` can read the same `monitor.yaml`, but does not
+    read them. `thresholds_file` is not in `monitor.yaml`: the launch file sets it, because
+    its path depends on where the package is installed. A test builds the node from
+    `monitor.yaml` and checks that its `MonitorParams` equal `load_monitor_params` field
+    by field.
+33. **Input conversion** (milestone 6). For each `Detection2D` the hypothesis with the
+    highest score is used (the first on a tie); Faster R-CNN gives one per box, other
+    detectors may give several. The class filter (DECISIONS 16) matches `class_id` as an
+    exact string, so it also works for a detector that publishes names; in `monitor.yaml`
+    the COCO ids are quoted, or ROS 2 would read them as integers and the node would
+    reject the list. A test checks the list against `driving_class_ids` in the replay
+    manifest. `Detection::class_id` gets the id when it is a decimal integer and -1
+    otherwise; the core never reads it. Boxes convert xyxy <-> center/size, `theta` is
+    ignored, and the round trip is exact to 1e-9 px (the monitor never reads boxes).
+34. **A malformed message is rejected whole and is not a frame** (milestone 6). A detection
+    with no hypothesis, or any hypothesis with a score that is not a finite value in
+    [0, 1], rejects the message, even on a class the filter would drop. Dropping only the
+    bad detection would change the counts S2 reads without saying so, and the core
+    rejects such scores anyway. The node logs a throttled warning and publishes nothing;
+    if bad input continues, the staleness check takes the monitor to NO_INPUT, which is
+    the safe direction.
+35. **Time and QoS** (milestone 6). A frame is timed by the node's clock when it arrives,
+    not by its header stamp: staleness is about arrival, and a stamp set by another
+    machine's clock can be off. The node clock follows `use_sim_time`, which the tests
+    use. MonitorState's header carries the input's own stamp and frame id (brief
+    section 6.4). The input subscription is best effort, depth 5 (`SensorDataQoS`), the
+    usual profile for sensor streams; a best-effort subscription also accepts a
+    reliable publisher. The cost: a message dropped by best effort is a frame the
+    monitor never sees, so the ROS run can differ from `offline_runner` under load. The
+    output and the replay publisher are reliable, depth 10.
+36. **A tick timer checks staleness and sends a heartbeat** (milestone 6). Every
+    `tick_period_ms` (100 ms) of node time the node calls `Monitor::on_tick` and publishes
+    if the state changed (input went stale) or nothing was published for a whole tick
+    period. A consumer therefore hears from the monitor at least 10 times a second even
+    when the detector has stopped; silence means the monitor itself is gone, which the
+    consumer has to catch with its own timeout. A tick message is stamped with the tick's
+    time and the last input's frame id. An empty signal (S1 or S3 with nothing to
+    average, or all three before any frame) is published as NaN.
+37. **replay_node loads the whole scenario first, waits for a subscriber, and stops at the
+    end** (milestone 6). Loading everything before publishing means a missing replay
+    file fails at start, not halfway through. The first frame waits until something
+    subscribes (`wait_for_subscriber`), so the start of a scenario is not lost while the
+    monitor is being discovered. The scenario does not loop: the demo ends with the
+    monitor going to NO_INPUT, which shows the staleness check. The frame rate comes
+    from the scenario file. The committed replay data (about 4 MB) is installed with the
+    package, so the launch file finds it from any workspace path.
+38. **Node tests run in-process on simulated time** (milestone 6, brief section 5). The
+    test publishes `/clock`, sets `use_sim_time`, and advances time itself, so timers and
+    staleness never depend on the wall clock; wall time only limits how long a wait may
+    take before the test fails. Each node test runs in its own `ROS_DOMAIN_ID`, so tests
+    in parallel or a demo in the same Codespace cannot interfere. The main check feeds
+    all 700 `noise_ramp` frames through `monitor_node` and compares every MonitorState
+    with the core run directly: state, cause, signals, frames in state, reason and stamp
+    must be identical. In a live `ros2 launch` of `noise_ramp` in the Jazzy image (wall
+    clock, 10 Hz), the state changed at the same steps as in `offline_runner` (29, 72,
+    129, 176, 336, 391, 429, 526, 534) and went to NO_INPUT 554 ms after the last frame.
+    With the provisional thresholds (DECISIONS 29) that still includes DEGRADED on clean
+    frames; milestone 7 sets the real thresholds.
