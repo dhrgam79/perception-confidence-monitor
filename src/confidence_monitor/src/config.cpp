@@ -363,6 +363,54 @@ CalibrationConfig load_calibration_config(const std::string & path)
   return cfg;
 }
 
+namespace
+{
+
+// A non-empty list of non-empty, unique strings.
+std::vector<std::string> read_names(const Node & list)
+{
+  if (!list.yaml.IsSequence() || list.yaml.size() == 0) {
+    list.fail("expected a non-empty list");
+  }
+  std::vector<std::string> names;
+  std::set<std::string> seen;
+  for (std::size_t i = 0; i < list.yaml.size(); ++i) {
+    const Node item{list.yaml[i], list.file, list.path + "[" + std::to_string(i) + "]"};
+    const std::string name = item.as_string();
+    if (name.empty() || !seen.insert(name).second) {
+      item.fail("names must be non-empty and unique");
+    }
+    names.push_back(name);
+  }
+  return names;
+}
+
+}  // namespace
+
+EvaluationConfig load_evaluation_config(const std::string & path)
+{
+  const Node root = load_file(path);
+  root.only_keys({"evaluation"});
+  const Node e = root.child("evaluation");
+  e.only_keys({
+      "seed", "streams", "clean_frames", "corrupted_frames", "rate_hz", "variants",
+      "conditions"});
+  EvaluationConfig cfg;
+  cfg.seed = static_cast<std::uint64_t>(e.child("seed").as_int(0));
+  cfg.streams = static_cast<std::size_t>(e.child("streams").as_int(1));
+  cfg.clean_frames = static_cast<std::size_t>(e.child("clean_frames").as_int(1));
+  cfg.corrupted_frames = static_cast<std::size_t>(e.child("corrupted_frames").as_int(1));
+  const Node rate = e.child("rate_hz");
+  try {
+    cfg.period_ns = frame_period_ns(rate.as_double());
+  } catch (const std::invalid_argument & err) {
+    rate.fail(err.what());
+  }
+  cfg.variants = read_names(e.child("variants"));
+  cfg.conditions = read_names(e.child("conditions"));
+  return cfg;
+}
+
 Scenario load_scenario(const std::string & path)
 {
   const Node root = load_file(path);

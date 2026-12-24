@@ -1,0 +1,34 @@
+# Held-out step streams for the ground-truth evaluation (milestone 8, brief
+# section 6.6; docs/DECISIONS.md 49-57). run_step_streams plays them and
+# tools/evaluate_monitor.py scores them.
+#
+# Each stream is a random order of the 375 held-out images (the split in
+# config/calibration.yaml, results/calibration/split.csv), so no image that
+# set a threshold is played. The first clean_frames frames are clean; from
+# frame clean_frames on, the same stream continues with new images under
+# one condition: the input turns bad at a known frame while the scenes keep
+# changing, as for a camera. Every condition is played in the same image
+# orders, so conditions differ only by the corruption. evaluation/clean as
+# the condition is the control: no step at all.
+evaluation:
+  seed: 20261225          # image orders; independent of calibration.yaml's seed
+  streams: 100            # random orders per condition
+  clean_frames: 150       # 15 s at 10 Hz: warm-up plus 120 frames of clean input
+  corrupted_frames: 225   # 150 + 225 = 375: every held-out image once per stream
+  rate_hz: 10.0           # same frame period as the demo and calibration
+  # Variants compared on delay (DECISIONS 46). Thresholds: one file each in
+  # results/calibration/thresholds/, at the baseline target. The monitor's
+  # committed configuration is calibration.yaml's baseline_variant (all_w30).
+  variants: [all_w30, s3_w30, all_w60, s3_w60]
+  conditions:
+    - evaluation/clean
+    - evaluation/gaussian_noise_1
+    - evaluation/gaussian_noise_2
+    - evaluation/gaussian_noise_3
+    - evaluation/gaussian_noise_4
+    - evaluation/gaussian_noise_5
+    - evaluation/fog_1
+    - evaluation/fog_2
+    - evaluation/fog_3
+    - evaluation/fog_4
+    - evaluation/fog_5

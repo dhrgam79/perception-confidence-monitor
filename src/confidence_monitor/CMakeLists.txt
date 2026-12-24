@@ -86,7 +86,13 @@ add_executable(calibrate_baseline src/calibrate_baseline.cpp)
 target_link_libraries(calibrate_baseline confidence_monitor_config yaml-cpp::yaml-cpp)
 target_compile_options(calibrate_baseline PRIVATE ${PCM_WARNINGS})
 
-install(TARGETS offline_runner calibrate_baseline DESTINATION lib/${PROJECT_NAME})
+# Plays the held-out step streams of milestone 8 for every compared variant.
+add_executable(run_step_streams src/run_step_streams.cpp)
+target_link_libraries(run_step_streams confidence_monitor_config)
+target_compile_options(run_step_streams PRIVATE ${PCM_WARNINGS})
+
+install(TARGETS offline_runner calibrate_baseline run_step_streams
+  DESTINATION lib/${PROJECT_NAME})
 install(TARGETS confidence_monitor_ros
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
@@ -128,7 +134,7 @@ if(BUILD_TESTING)
   # Recomputes config/baseline.yaml from the replay data (about a minute).
   ament_add_gtest(test_baseline_replay_data test/test_baseline_replay_data.cpp TIMEOUT 600)
   target_compile_options(test_baseline_replay_data PRIVATE ${PCM_WARNINGS})
-  target_link_libraries(test_baseline_replay_data confidence_monitor_config)
+  target_link_libraries(test_baseline_replay_data confidence_monitor_config yaml-cpp::yaml-cpp)
   get_filename_component(PCM_RESULTS_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/../../results/calibration" ABSOLUTE)
   target_compile_definitions(test_baseline_replay_data PRIVATE
@@ -175,6 +181,19 @@ if(BUILD_TESTING)
     -DREPLAY_DIR=${PCM_REPLAY_DATA_DIR}
     -DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/offline_runner_twice
     -P ${CMAKE_CURRENT_SOURCE_DIR}/test/run_offline_runner_twice.cmake)
+
+  # The whole milestone 8 evaluation, rerun: the committed results/evaluation
+  # and results/figures must be what the committed code and data give.
+  get_filename_component(PCM_REPO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+  ament_add_test(test_evaluation_reproduces
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO
+    TIMEOUT 300
+    COMMAND ${CMAKE_COMMAND}
+    -DSCRIPT=${PCM_REPO_DIR}/tools/run_evaluation.sh
+    -DBIN_DIR=$<TARGET_FILE_DIR:offline_runner>
+    -DRESULTS_DIR=${PCM_REPO_DIR}/results
+    -DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/evaluation_check
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/test/check_evaluation.cmake)
 endif()
 
 ament_package()

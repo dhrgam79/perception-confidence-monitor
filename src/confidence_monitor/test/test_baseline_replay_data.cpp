@@ -16,6 +16,7 @@
 // the committed rule gives on the committed replay data (milestone 7).
 
 #include <gtest/gtest.h>
+#include <yaml-cpp/yaml.h>
 
 #include <cstddef>
 #include <fstream>
@@ -172,4 +173,74 @@ TEST(BaselineReplayData, BaselineYamlIsWhatTheRuleGives)
     }
   }
   EXPECT_EQ(checked, 2u);
+}
+
+TEST(BaselineReplayData, VariantThresholdFilesAreWhatTheirTailCountsGive)
+{
+  // results/calibration/thresholds/<variant>.yaml (milestone 8): every
+  // variant at the baseline target. Each file's bounds must be what its
+  // recorded tail counts give on that variant's resampled windows, its tail
+  // counts must be the operating curve's at the baseline target, and the
+  // baseline variant's bounds must be config/baseline.yaml's. The tail
+  // counts themselves come from cross-validation, which
+  // BaselineYamlIsWhatTheRuleGives reruns for the baseline variant.
+  const Fixture f;
+  const auto rows = read_csv(std::string(kResultsDir) + "/operating_curve.csv");
+  ASSERT_FALSE(rows.empty());
+  const std::vector<std::string> & header = rows[0];
+  const auto col = [&header](const std::string & name) {
+      for (std::size_t i = 0; i < header.size(); ++i) {
+        if (header[i] == name) {
+          return i;
+        }
+      }
+      ADD_FAILURE() << "no column " << name;
+      return std::size_t{0};
+    };
+  const std::vector<cm::ReplayFrame> calibration_split =
+    cm::read_replay_condition(kReplayDir, f.cfg.calibration_split_condition);
+  const cm::Thresholds baseline =
+    cm::load_thresholds(std::string(kConfigDir) + "/baseline.yaml");
+  for (const cm::CalibrationVariant & v : f.cfg.variants) {
+    SCOPED_TRACE(v.name);
+    const std::string path = std::string(kResultsDir) + "/thresholds/" + v.name + ".yaml";
+    const YAML::Node source = YAML::LoadFile(path)["source"];
+    const cm::TailCounts tails{
+      source["tail_count"].as<std::size_t>(), source["unsafe_tail_count"].as<std::size_t>()};
+    EXPECT_EQ(source["window_frames"].as<std::size_t>(), v.window_frames);
+    EXPECT_EQ(source["variant"].as<std::string>(), v.name);
+
+    bool in_curve = false;
+    for (std::size_t i = 1; i < rows.size(); ++i) {
+      if (rows[i][col("variant")] == v.name &&
+        rows[i][col("target_not_nominal")] == cm::format_double(f.cfg.target_not_nominal))
+      {
+        in_curve = true;
+        EXPECT_EQ(rows[i][col("tail_count")], std::to_string(tails.degraded));
+        EXPECT_EQ(rows[i][col("unsafe_tail_count")], std::to_string(tails.unsafe));
+      }
+    }
+    EXPECT_TRUE(in_curve);
+
+    cm::FramePool pool = cm::make_pool(f.clean, f.split.calibration);
+    if (v.pool_calibration_split) {
+      for (const cm::ReplayFrame & r : calibration_split) {
+        pool.push_back(&r.frame);
+      }
+    }
+    EXPECT_EQ(source["pool_images"].as<std::size_t>(), pool.size());
+    const std::vector<cm::Signals> windows = cm::resample_windows(
+      pool, v.window_frames, f.settings.signals, f.cfg.settings.resampled_windows,
+      cm::derive_seed(f.cfg.settings.seed, 2));
+    const cm::Thresholds want = cm::thresholds_from_windows(windows, v.sides, tails);
+    const cm::Thresholds got = cm::load_thresholds(path);
+    expect_bounds(got.mean_kept_confidence, want.mean_kept_confidence);
+    expect_bounds(got.kept_per_frame, want.kept_per_frame);
+    expect_bounds(got.low_confidence_share, want.low_confidence_share);
+    if (v.name == f.cfg.baseline_variant) {
+      expect_bounds(got.mean_kept_confidence, baseline.mean_kept_confidence);
+      expect_bounds(got.kept_per_frame, baseline.kept_per_frame);
+      expect_bounds(got.low_confidence_share, baseline.low_confidence_share);
+    }
+  }
 }

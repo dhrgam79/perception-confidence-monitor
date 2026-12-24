@@ -1,0 +1,9 @@
+# clean_control: the 700 images of noise_ramp and fog_ramp, all clean
+# (milestone 8). Not a demo: tools/evaluate_monitor.py plays it next to the
+# two ramps, so their figures can show how much of a signal's movement along
+# the ramp comes from the scenes changing (DECISIONS 40) rather than from
+# the corruption. Same image at the same step as in both ramps.
+name: clean_control
+rate_hz: 10.0
+segments:
+  - {condition: evaluation/clean, frames: 700}

@@ -1,0 +1,3 @@
+family,frames,precision_frames,spearman_state_precision,recall_frames,spearman_state_recall,precision_drop_frames,spearman_state_precision_drop,recall_drop_frames,spearman_state_recall_drop
+fog,117600,117600,-0.08140623254109429,117600,-0.09885262261136463,117600,0.009006244115010066,117600,0.05635181901811968
+gaussian_noise,117600,117600,-0.7517426106634406,117600,-0.7940729618789805,117600,0.7731998941444296,117600,0.8069823541461695
