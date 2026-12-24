@@ -78,3 +78,60 @@ Numbered, newest last. Each entry: the decision and the reason.
 16. **The core counts every detection it is given.** The replay files hold the 8 driving
     classes only. A live detector publishes all classes, so the class filter belongs in
     the ROS adapter (milestone 6) as a parameter; to be settled there.
+17. **Each signal has a two-sided band per level, and each side is optional** (milestone 4).
+    `SignalBounds` holds a degraded (L1) band and an unsafe (L2) band; a value below `low`
+    or above `high` breaches, a value on a bound does not. Signals move in both
+    directions under the two corruptions, so one fixed direction per signal would bake
+    in a guess before milestone 7 has seen the data. Measured on the committed replay
+    (W = 30, T = 1.043, tau = 0.3), mean over full windows, clean -> level 5:
+    - Gaussian noise: S1 0.741 -> 0.654 (down), S3 0.481 -> 0.649 (up), S2 8.63 -> 6.06
+      (down). The raw count at score >= 0.05 rises (12,474 -> 15,291 rows at level 4),
+      but S2 counts *kept* detections, and those fall.
+    - Fog: S1 0.741 -> 0.744 and S3 0.481 -> 0.509 (barely move), S2 8.63 -> 7.39 (down).
+    The unsafe band must be at least as wide as the degraded band where both are set.
+18. **An empty S1 or S3 is not a breach** (milestone 4). With no kept detection in the
+    window S1 has no value, and with nothing scored S3 has none. Those windows are the
+    "nothing detected" case, which S2 sees as a low count, so milestone 7 must give S2 a
+    lower bound. Treating an empty value as a breach would double-count the same event
+    and name a confidence signal as the cause of a count problem.
+19. **Assessment and cause** (milestone 4). A window's level is the highest level among
+    S1-S3; on a tie the lower signal number is named, so the cause is deterministic.
+    The cause is fixed while a state is held, even if another signal starts breaching.
+    On a step down from UNSAFE to DEGRADED the cause is the signal of the most recent
+    frame at degraded level.
+20. **Hysteresis rules** (milestone 4, brief section 6.4), checked in order on every frame
+    (full list in `state_machine.hpp`): escalate after `k_up` consecutive frames at or above
+    the new level; step down after `k_down` consecutive frames below the old level. Jumps
+    are allowed both ways: NOMINAL -> UNSAFE after `k_up` unsafe frames, UNSAFE -> NOMINAL
+    after `k_down` clear frames. Run counts are kept per level and do not restart on a
+    transition, so frames that led to DEGRADED also count toward UNSAFE.
+    **The first full window sets the state directly** (NO_INPUT -> any state, no `k_up`
+    delay). The window already averages W frames, and there is no earlier state to
+    chatter against; waiting `k_up` frames would report NOMINAL for those frames at
+    start-up or after a dropout even if the input is bad. The cost: one bad first
+    window holds DEGRADED or UNSAFE for at least `k_down` frames. A test checks the
+    machine against an independent history-based model on all 19,683 sequences of 9
+    levels (k_up = 2, k_down = 3).
+21. **Staleness and warm-up live in `Monitor`, not in the state machine** (milestone 4).
+    The caller passes a time in nanoseconds with every frame and every tick (the node's
+    clock in milestone 6; tests inject it). More than `stale_timeout_ns` without a frame
+    (a gap exactly equal to the timeout is not stale) clears the window and resets the
+    state machine: the monitor reports NO_INPUT, then warms up again on new frames
+    instead of resuming from a window that describes a scene that is gone. A frame time
+    earlier than the previous frame's (a clock jump, e.g. sim time restarting) restarts
+    the same way. A *tick* earlier than the last frame is not stale: with a
+    multi-threaded executor a timer can read the clock just before a frame is processed.
+22. **The core repeats the state and cause numbers from MonitorState.msg** (milestone 4),
+    because the core library has no ROS dependency. `test_message_constants` holds
+    `static_assert`s that fail the build if the two drift apart.
+23. **The reason text uses `std::to_chars`** with three fixed decimals (milestone 4), which
+    ignores the locale, so `offline_runner` output stays byte-reproducible (milestone 5).
+24. **Observation for milestone 7, not a decision: the calibration split may be too small
+    for low false alarms.** The real-data tests use a fixture, not the baseline: each
+    signal's degraded band is its full range over the 221 windows of the calibration
+    split. With it, the *evaluation* clean split is out of NOMINAL in 463 of 721 full
+    windows (S1 named in 333, S3 in 130), against 598 of 721 for fog level 5. The two
+    clean splits differ (S2 mean 7.18 calibration vs 8.63 evaluation; S1 0.757 vs 0.741),
+    and 250 images give only about 8 non-overlapping windows. Milestone 7 has to choose
+    thresholds that hold on evaluation clean without looking at it; options to discuss
+    there: wider bands than the observed range, or a larger calibration split.
