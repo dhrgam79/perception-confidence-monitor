@@ -424,7 +424,7 @@ Numbered, newest last. Each entry: the decision and the reason.
       63/33/23/18/20 frames, 90th percentile 187/82/33/27/26. Even at the highest
       levels the delay is about 2 s: the window has to fill with enough corrupted
       frames, then `k_up` = 5 more frames pass.
-    - Fog, levels 1-5: steady frames not NOMINAL 6.5-10.6% against 4.9% clean, and an
+    - Fog, levels 1-5: steady frames not NOMINAL 6.6-10.7% against 4.9% clean, and an
       alarm within 22.5 s in 37-47% of streams against 27% for the clean control. Fog
       moves the alarm rate a little; not enough to detect it (DECISIONS 45).
     - Against ground truth: under noise the windowed recall drops 10/16/28/43/61% from
@@ -433,8 +433,8 @@ Numbered, newest last. Each entry: the decision and the reason.
       a recall drop under 10% are alarmed 18% of the time, 10-20%: 66%, 20-30%: 94%,
       above 30%: almost always. Under fog recall drops 5/7/9/9/13% while precision
       rises 3-6% (fewer, surer detections), and the state does not follow (Spearman
-      0.06 and 0.01): fog windows with a 20-30% recall drop are alarmed 13% of the time,
-      noise windows with the same drop 94%. The monitor sees the footprint noise leaves
+      0.06 and 0.01): fog windows with a 20-30% recall drop (1,558 frames) are
+      alarmed 13% of the time, noise windows with the same drop 94%. The monitor sees the footprint noise leaves
       in the scores, not the recall loss itself: detector-reliability's silent miss.
     - Ramps (not held-out): all 171 steady clean frames and all 671 of `clean_control`
       NOMINAL. `noise_ramp` alarms 37 frames into level 2 (straight to UNSAFE, by S1),
@@ -451,7 +451,16 @@ Numbered, newest last. Each entry: the decision and the reason.
     2.3% against 4.4%, so the two clean estimates do not agree on which has fewer).
     A 60-frame window catches more of noise level 1 (53-55% of steady frames against
     35-39%) and costs 5-13 frames (0.5-1.3 s) of delay at levels 2-5. `s3_w60` has the
-    fewest false alarms and is the only variant that moves under fog at all (27% of fog 5
-    steady frames). These numbers are on the held-out corrupted data, so picking the
-    variant from them would tune on the test set; the committed baseline stays `all_w30`
-    unless the author decides otherwise, and a switch has to say so in the README.
+    fewest false alarms and moves most under fog (27% of fog 5 steady frames; `s3_w30`
+    15%, the variants with all three signals about 8%). These numbers are on the
+    held-out corrupted data, so picking the variant from them would tune on the test
+    set; the committed baseline stays `all_w30` unless the author decides otherwise,
+    and a switch has to say so in the README.
+58. **README numbers come from the committed result files only** (milestone 9, brief
+    sections 8 and 10). Every figure in `README.md` is read from
+    `results/evaluation/*.csv` or `results/calibration/signal_separation.csv` of the
+    milestone 8 run, rounded to the shown digits; seconds are frames divided by the
+    replay rate of 10 frames per second. Writing it corrected two statements here: the fog
+    range in 56 now reads 6.6-10.7% (`monitor_metrics.csv`: 0.0657 to 0.1067), and 57 no
+    longer says `s3_w60` is the only variant that moves under fog, since `s3_w30` reaches
+    15% at fog 5. The v1.0 tag and release are made by the author after review.
