@@ -102,6 +102,32 @@ severity 5 against 4.1% on clean input, and on 6% to 10% at fog severities 1 to 
 The monitor treats `NO_INPUT` as a state of its own. A consumer should treat it as
 unsafe, and it is the value of a default-constructed message.
 
+## Relation to ISO 26262
+
+ISO 26262 deals with faults in electrical and electronic systems, not with the
+detector's performance limits under noise or fog; those belong to SOTIF (above), and
+ISO/PAS 8800:2024 addresses AI in road vehicles. ISO 26262 terms do apply to the
+monitor itself, read as a possible safety mechanism. This project claims no compliance
+and assigns no ASIL.
+
+- **Timing.** Median detection delay was 6.3 s at noise severity 1 and about 2 s at
+  severities 3 to 5, far longer than the fault tolerant time intervals (FTTI) usually
+  set for vehicle-level hazards. The monitor can feed a decision to degrade a function;
+  it cannot handle a fault in time. No FTTI was derived here: that needs a hazard
+  analysis.
+- **Alive and timing monitoring.** After 500 ms without a frame, the monitor reports
+  `NO_INPUT` at its next 100 ms tick (0.5 to 0.6 s in the demo), and it publishes at
+  least once per tick. This is the part closest to a standard safety mechanism: it
+  detects a detector that has stopped. A consumer still needs its own timeout for a
+  monitor that has stopped.
+- **States.** `DEGRADED` and `UNSAFE` are warnings that a degradation concept could act
+  on. The monitor does not define or reach a safe state; the vehicle architecture would.
+- **Gaps for any ASIL claim:** no hazard analysis or safety goals; no independence from
+  the detector, since the monitor sees only its output; no freedom-from-interference
+  argument for running beside it; no diagnostic-coverage argument, since the detection
+  rates come from two synthetic corruptions, not a fault model; and the code was not
+  developed to an ISO 26262 process.
+
 ## Architecture
 
 ```
@@ -266,6 +292,8 @@ documents that step, which is not needed to build, test or run anything here.
 - D. Hendrycks, T. Dietterich, "Benchmarking Neural Network Robustness to Common
   Corruptions and Perturbations," ICLR, 2019.
 - ISO 21448:2022, Road vehicles: Safety of the intended functionality.
+- ISO 26262:2018, Road vehicles: Functional safety.
+- ISO/PAS 8800:2024, Road vehicles: Safety and artificial intelligence.
 - [vision_msgs](https://github.com/ros-perception/vision_msgs) (ROS 2 Jazzy, 4.1.1).
 
 ## Data and license
