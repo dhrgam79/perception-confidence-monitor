@@ -111,10 +111,9 @@ monitor itself, read as a possible safety mechanism. This project claims no comp
 and assigns no ASIL.
 
 - **Timing.** Median detection delay was 6.3 s at noise severity 1 and about 2 s at
-  severities 3 to 5, far longer than the fault tolerant time intervals (FTTI) usually
-  set for vehicle-level hazards. The monitor can feed a decision to degrade a function;
-  it cannot handle a fault in time. No FTTI was derived here: that needs a hazard
-  analysis.
+  severities 3 to 5. No fault tolerant time interval (FTTI) was derived here; that
+  needs a hazard analysis. A delay of seconds suits only slow degradation decisions,
+  not fault reaction.
 - **Alive and timing monitoring.** After 500 ms without a frame, the monitor reports
   `NO_INPUT` at its next 100 ms tick (0.5 to 0.6 s in the demo), and it publishes at
   least once per tick. This is the part closest to a standard safety mechanism: it
